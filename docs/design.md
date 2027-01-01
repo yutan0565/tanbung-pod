@@ -1,8 +1,9 @@
 # tanbungpod 설계서 (초안 v0.1)
 
 > 작성: 2027-01-02 · 초안 작성: AI 비서 탄붕이 · 상태: **검토용 초안**
-> 프로젝트 이름: **tanbungpod**(탄붕 팟) · 레포: **`tanbungpod`** 단일 레포(`windows/` · `android/` · `protocol/`) · 공개 범위: **공개(public)** · 라이선스: **MIT**
-> 이 문서는 조사·설계 문서다. PC 세팅/설치와 코드 구현은 아직 하지 않았다.
+> 프로젝트 이름: **tanbungpod**(탄붕 팟) · 레포: **`tanbungpod`** 단일 레포(`windows/` · `android/` · `protocol/`) · 공개 범위: **공개(public)** · 라이선스: **MIT** (2027-01-02 결정)
+> **v0 AI 호스트: Antigravity CLI(`agy`) — Google 계정 하나로 통일** (2027-01-02 결정, §4.4)
+> 이 문서는 조사·설계 문서다. PC 세팅/설치와 코드 구현은 아직 하지 않았고, 레포는 2027-01-02 공개로 생성되었다.
 
 ---
 
@@ -225,6 +226,16 @@ audit(seq, ts, tenant_id, session_id, job_id, tool, args_hash, approval_id, outc
 - **교대 사용**: 작업은 job_id로 남아 어느 호스트가 이어받아도 `job_status`로 재개. "어느 호스트가 지난 작업을 했는지" 감사 로그로 추적(`tenant_id`, `session_id`).
 - **개방성**: 설계는 탄붕이 전용이 아니다. 도구 스키마는 `tanbungpod` 레포가 소유하고 MCP로 노출하므로, ChatGPT·Gemini·Claude·자체 LLM·다른 AI 비서가 같은 도구를 각자 권한 범위에서 사용한다. 호스트별 권한은 L4 정책의 `tenants`에서 조정.
 
+### 4.4 v0 AI 호스트 확정: Antigravity CLI(`agy`) — 2027-01-02 결정
+소유자가 “유료를 쓰더라도 구글 계정 하나로 통일”을 택해, v0의 단일 AI 호스트를 **Antigravity CLI**로 정한다(참고: Gemini CLI는 2026-06-18부터 개인 무료·Google AI Pro 계정을 더 이상 받지 않고, 그 자리를 Antigravity CLI가 대신한다. Gemini CLI는 회사 Code Assist 라이센스·유료 API 키 전용).
+
+- **계정·요금**: Google 계정 하나. 무료 주간 한도로 시작 → 부족해지면 **Google AI Pro** (그 외 Claude·ChatGPT 유료 구독은 v0에서 도입하지 않음).
+- **연결 방식**: 로컬 **stdio**. 데몬의 MCP 서버를 `agy mcp add`로 등록한다. 설정 파일은 `~/.gemini/config/mcp_config.json`(전역) 또는 `<작업폴더>/.agents/mcp_config.json`(워크스페이스)이고, 가상 예시:
+  `agy mcp add tanbungpod -- <경로>/tanbungpod-mcp` (또는 `mcp_config.json`의 `mcpServers.tanbungpod.command`·`args`·`env` 대입).
+- **권한 매핑**: 테넌트(`tenant_id: antigravity-cli`)에 v0 도구 스코프를 준다. `enabledTools`/`disabledTools` 로 화염원을 같은 제한으로 잘라 둔다. 쓰기 도구(`device.tap`, `web.submit` 등)는 도구 목록에는 보여도 실행 시 데몬 정책·승인 게이트에서 막힌다(MCP 도구 목록 ≠ 보안 경계, §5).
+- **주의**: Antigravity 쪽 도구 자체도 로컬 파일·셸을 다룰 수 있는 만큼, 작업 워크스페이스를 개인 파일과 분리한 빈 폴더로 두고, `trust` 자동 승인 옵션은 켜지 않는다. Antigravity에 추가로 붙이는 MCP 서버는 별도 로컬 기록에 남긴다.
+- **교체 문**: `protocol/mcp/tools.v1.json`만 지키면 다른 호스트(Codex CLI·Claude Code 등)는 나중에 같은 stdio 서버를 그대로 붙이면 된다. 도구 schema나 데몬 코드는 Antigravity 전용으로 짜지 않는다.
+
 ---
 
 ## 5. 보안·권한
@@ -358,7 +369,7 @@ audit(seq, ts, tenant_id, session_id, job_id, tool, args_hash, approval_id, outc
 
 ## 10. 레포 구성 — 단일 레포 `tanbungpod`
 
-소유자 결정(2027-01-02): 두 레포로 나누지 않고 **한 레포 `tanbungpod`** 안에서 `windows/`와 `android/` 폴더로 나누고, 각 폴더에 문서·설명서를 둔다. 레포는 **공개(public)**, 라이선스는 MIT로 결정했다. 이 문서가 첫 푸시이며, 코드는 아직 없다.
+소유자 결정(2027-01-02): 두 레포로 나누지 않고 **한 레포 `tanbungpod`** 안에서 `windows/`와 `android/` 폴더로 나누고, 각 폴더에 문서·설명서를 둔다. **레포는 공개(public), 라이선스 MIT**로 결정됐다(2027-01-02). 공개용 문서는 개인 식별 정보를 빼고 올린다.
 
 ```
 tanbungpod/
@@ -411,14 +422,17 @@ tanbungpod/
 
 ---
 
-## 11. 결정 현황 · 확인 필요 (`미해결 결정`)
+## 11. 결정된 것 · 남은 결정 · 확인 필요
 
-### 결정 완료
-1. **레포 공개 범위**: **공개(public)**, 라이선스 **MIT** (2027-01-02 결정 — DroidPod·scrcpy 등 참고 오소스와 호환). 공개하더라도 비밀값·개인 정책은 레포 밖.
+### 결정됨 (2027-01-02)
+1. **레포 공개 범위**: **공개(public)**, 라이선스 **MIT**. 공개 문서에는 개인 식별 정보를 넣지 않고, 비밀값·개인 정책·자격증명·감사 로그는 레포 밖(`%LOCALAPPDATA%\tanbungpod\`).
+2. **v0 AI 호스트**: **Antigravity CLI(`agy`)** — 구글 계정 하나로 통일한다. 유료를 쓰더라도 Google AI Pro 계정 하나만 쓴다(Claude·ChatGPT 등 다른 유료 구독은 v0에서 쓰지 않는다). 시작은 무료 주간 한도, 부족해지면 Google AI Pro. `agy mcp add`로 로컬 stdio MCP 서버를 붙인다(§4.4).
+3. **호스트 연결 범위(v0)**: **로컬 stdio만**. 클라우드 웹 커넥터(ChatGPT/Gemini 앱)·공개 HTTPS 터널·OAuth 2.1은 v0 범위 밖, 후속 옵션으로만 남긴다.
+4. **스택(제안 채택, 구현 시작 시 확정)**: Windows 데몬 **Python 3.13 + uv**(공식 MCP SDK·Playwright·uiautomator2), Android 1단계 **ADB+uiautomator2/scrcpy만**(APK 없이).
 
-### 결정 필요 (2개 — 미해결)
-1. **스택**: Windows 데몬 **Python 3.13 + uv**(빠른 MVP·공식 MCP SDK·Playwright/uiautomator2 생태계, 제안) vs Go/Rust(단일 바이너리·서비스). Android는 1단계 **ADB+uiautomator2/scrcpy만**(APK 없이, 제안) vs 에이전트 APK 동반.
-2. **클라우드 AI 호스트 연결 방식**: v0 **로컬 stdio만**(가장 안전, Codex/Claude 등 로컬 앱) → 후속으로 **tailnet 전용** → 클라우드 웹(ChatGPT/Gemini)용 **공개 HTTPS 터널 + OAuth 2.1**(Tailscale Funnel 또는 Cloudflare Tunnel 또는 ChatGPT Secure MCP Tunnel). 어디까지 켤지.
+### 남은 결정 (구현 들어갈 때)
+- 스택을 그대로 갈지 (Python + ADB/uiautomator2 vs Go/Rust, 에이전트 APK 동반 여부).
+- Windows와 Android 중 어느 폴더에 먼저 코드를 쓸지 (설계 기본값: `windows/` 1주차 스프린트부터).
 
 ### 확인 필요 (결정 아님, 기기·환경 사실)
 - 공기계 모델·Android 버전(미확인), 기기의 충전 80% 제한 메뉴 지원 여부.

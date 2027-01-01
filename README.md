@@ -38,14 +38,16 @@
 - **[`docs/design.md`](docs/design.md)** — tanbungpod 설계서 (초안 v0.1, 검토용). 목표와 비목표, 계층 아키텍처(L1~L4), 보안·권한 모델, 정직한 한계, 운영, 세팅 체크리스트, 마일스톤, 미해결 결정, 참고 자료를 담고 있습니다.
 - 앞으로 추가될 문서: `docs/architecture.md`, `docs/security-model.md`, `docs/limits-and-policy.md`, `docs/agent-handbook.md`, `docs/ops/*`, `docs/adr/*` (설계서 §10의 계획).
 
-## 미해결 결정
+## 정해진 것 · 남은 결정
 
-설계서 §11에 아직 정해지지 않은 결정이 있습니다.
+**정해진 것 (2027-01-02)**
 
-- **스택**: Windows 데몬 Python 3.13 + uv (제안) vs Go/Rust, Android는 ADB + uiautomator2/scrcpy만 (제안) vs 에이전트 APK 동반
-- **클라우드 AI 호스트 연결 방식**: v0 로컬 stdio만 → tailnet 전용 → 공개 HTTPS 터널 + OAuth 2.1 중 어디까지
+- **레포 공개 범위**: 공개(public), 라이선스 **MIT**
+- **v0 AI 호스트**: **Antigravity CLI(`agy`)** — Google 계정 하나로 통일
+- **호스트 연결 범위 (v0)**: 로컬 stdio만 (클라우드 웹 커넥터·공개 HTTPS 터널·OAuth 2.1은 후속 옵션)
+- **스택 (제안 채택, 구현 시작 시 확정)**: Windows 데몬 Python 3.13 + uv, Android 1단계 ADB + uiautomator2/scrcpy만 (APK 없이)
 
-레포 공개 범위는 **공개(public)**, 라이선스는 **MIT**로 정했습니다.
+**남은 결정 (구현 들어갈 때)**: 스택을 그대로 갈지, `windows/`와 `android/` 중 어느 쪽에 먼저 코드를 쓸지 (설계 기본값: `windows/`). 자세한 내용은 설계서 §11을 보세요.
 
 ## 라이선스
 
