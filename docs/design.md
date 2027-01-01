@@ -448,6 +448,55 @@ tanbungpod/
 
 ---
 
+## 12. 참고 자료
+
+### 12.1 참고 저장소 비교 (2027-01-02 기준, GitHub API로 라이선스·스타·릴리즈 확인)
+
+| 저장소 | 무엇 | 라이선스 | 스타 | 가져올 아이디어 | 버리거나 하지 않을 것 |
+|---|---|---|---|---|---|
+| [`HyunSeob/droidpod`](https://github.com/HyunSeob/droidpod) | 공기계 안에 Go MCP 서버+내장 Tailscale을 심은 원격 MCP (v1.4.0, 2027-01-01; Android 9+, APK ~200MB) | MIT | 1,249 | ① `sent/not_sent/unknown` 결과 계약 ② 화면 lease(한 번에 한 클라이언트) ③ `request_control` 사람 인계 링크 ④ Pause/Revoke·Recent activity 필드 설계 ⑤ protected app 가드 ⑥ Browser Space(클라이언트별 탭 분리) ⑦ `contract/`에 스키마·계약 테스트를 두는 방식 ⑧ checked TypeScript `run` 스크립트 아이디어 | 폰 내부 MCP 서버를 **주 구조**로 삼지 않음(PC가 SSOT), 단일 full-access 그랜트(테넌트별 스코프로 대체), 공개 Funnel 기본 노출, 모든 Space가 쿠키 공유하는 단일 프로필, 내장 Chromium(Cefrium, LGPL)의 무게·복잡도, PIN 자동 입력 불가를 전제로 한 흐름 |
+| [`Genymobile/scrcpy`](https://github.com/Genymobile/scrcpy) | Android 화면 미러·제어 (v5.2, 2026-12-22; Android 5.0+/API 21+) | Apache-2.0 | 159,901 | 화면 미러·입력·사람 인계 뷰어의 기반(scrcpy-server). 성숙·경량 | MCP·정책·승인 기능 없음(직접 레이어 필요). PC GUI 미러 창을 상시 켜둘 필요 없음 |
+| [`JuanCF/scrcpy-mcp`](https://github.com/JuanCF/scrcpy-mcp) | ADB+scrcpy MCP 서버(44 도구, stdio, Node 24+) | MIT | 167 | scrcpy 우선 입력(10~50배 빠름)·ADB 폴백, 이미지를 AI에 직접 반환 | 44개 원시 도구 나열(우리는 의도 단위·정책 게이트), 승인·감사·테넌트 없음, stdio 전용 |
+| [`openatx/uiautomator2`](https://github.com/openatx/uiautomator2) | Python UIAutomator2 래퍼 | MIT | 8,629 | L1 브리지 v0 구현(접근성 트리·선택자·입력) | 단독으로는 정책·복구 없음. 기기 내 instrumentation 의존 |
+| [`appium/appium`](https://github.com/appium/appium) | W3C WebDriver 모바일 자동화 | Apache-2.0 | 22,403 | 회귀 테스트·선택자 개념 참고 | 무겁고 서버·드라이버 생태계 큼 — v0에는 미도입 |
+| [`DeviceFarmer/stf`](https://github.com/DeviceFarmer/stf) | 브라우저 기반 다중 기기 제어 | Apache-2.0 | 4,773 | 다중 기기·웹 뷰어 개념 참고 | 규모·스택(오래된 Node/Android) 과함 — 미도입 |
+| [`modelcontextprotocol/servers`](https://github.com/modelcontextprotocol/servers) | MCP 레퍼런스 서버 | Apache-2.0(신규 기여)+MIT(기존) | 93,354 | 도구·리소스 설계 모범, 에러 처리 참고 | 런타임 의존 안 함 |
+| [`microsoft/playwright-mcp`](https://github.com/microsoft/playwright-mcp) | Playwright 기반 브라우저 MCP | Apache-2.0 | 41,736 | 접근성 스냅샷 기반 `snapshot/act` 패턴 → 우리 `web.snapshot/web.act` 설계에 차용 | 호스트에 원시 브라우저(쿠키·evaluate)를 그대로 주는 방식 — 우리는 워커 뒤로 숨김 |
+| [`CursorTouch/Windows-MCP`](https://github.com/CursorTouch/Windows-MCP) | Windows 데스크톱 제어 MCP | MIT | 13,392 | **데스크톱 소유권 게이트·유휴 타임아웃·정책 등급(relaxed/balanced/strict)** 아이디어 → 공기계 lease·승인 정책에 차용 | v0에서 PC 데스크톱 자체 제어는 범위 밖(PowerShell 도구는 위험) |
+| [`wonderwhy-er/DesktopCommanderMCP`](https://github.com/wonderwhy-er/DesktopCommanderMCP) | 터미널·파일 시스템 MCP | MIT | 10,748 | 파일 도구 설계 참고 | 권한이 넓어 v0 미도입 |
+| [`tailscale/tailscale`](https://github.com/tailscale/tailscale) | WireGuard 기반 사설망 | BSD-3-Clause | 42,202 | 원격 접속은 **tailnet 전용** 우선 | Funnel(공개 노출)은 베타·TLS 종료 노드 필요·대역 제한·CT 로그에 호스트명 노출 → 필요할 때만 |
+| [`cloudflare/cloudflared`](https://github.com/cloudflare/cloudflared) | Cloudflare Tunnel 클라이언트 | Apache-2.0 | 17,173 | 터널 대안(도메인 있으면 named tunnel) | 별도 도메인·계정 필요, quick tunnel은 임시 URL |
+| [`punkpeye/awesome-mcp-servers`](https://github.com/punkpeye/awesome-mcp-servers) | MCP 서버 목록 | MIT | 99,806 | 주간 점검 때 새 서버 탐색용 카탈로그 | — |
+
+> 라이선스 요약: 우리가 참고하는 오소스는 MIT/Apache-2.0/BSD-3-Clause. **개념만 참고하고 코드를 복사하면 라이선스 고지 의무**가 생기므로(특히 Apache-2.0은 NOTICE), v0는 개념 차용 + 직접 구현으로 간다.
+
+### 12.2 DroidPod v1.4.0 구조 (2027-01-01 릴리즈, MIT, Java+Go)
+
+- **구성**: `android-app/`(패키지 `me.hyunseob.droidpod`: `PhoneAccessibilityService` 화면 트리·입력·캡처, `NotificationBridgeService` 알림·인라인 답장·웹훅, `BrowserRpc` 관리 브라우저, `BrowserActivity` 로컬 뷰어) + `tsfunnel/`(Go: `tsnet`+Tailscale Funnel+ACME, OAuth 서버, MCP 서버, 웹훅) → APK에 `libtsfunnel.so`로 정적 링크. 앱↔서버 루프백 18787(RPC)/18788(제어)을 **실행마다 새 비밀**로 봉인. 루트 `contract/`(mcp-tools.json, mcp-inputs, events, tool-actions), `docs/`, `references/`, `plans/`, `scripts/`.
+- **MCP 도구 9개**: `run`(체크된 TypeScript 본문 + target phone/browser/both 또는 저장 스크립트), `help`, `screenshot`, `status`, `scripts`(list/get/save/delete), `request_control`, `release`, `files`, `update`. 스크립트 API: `phone.*`(read/readText/wait/apps/notifications/click/clipboard/type/scroll/drag/pinch/key/back/globalAction/openApp/openUrl/notificationAction/replyNotification/readList), `browser.*`(Space 생성·목록·선택), `page.*`(goto/snapshot/click/type/press/scroll/wait/resize/back/reload/close/upload/paste/evaluate/cdp), `files.*`.
+- **페어링·인증**: 폰에서 Tailscale 로그인(MagicDNS+HTTPS) → 폰 hostname이 MCP URL. OAuth 2.0 Authorization Code+PKCE S256 또는 Device Flow, 동적 클라이언트 등록, **6자리 페어링 코드는 폰의 HTTPS 동의 페이지에서만 입력**(5회 실패 시 30초 잠금, 2배씩 최대 15분). 토큰은 SHA-256 해시로 폰에 저장, access 30일·refresh 90일 비활성. 그랜트는 `droidpod` **하나(전체 권한)**다.
+- **Take Control**: 신뢰하는 브라우저에서 `/take`(패스키/페어링 코드, 30일 세션) → 폰·Browser Space를 사람이 조작. 5분 입력 없으면 폰은 홈 복귀 시도(Android 확인 필요). 사람 조작 중에는 해당 대상에 대해 에이전트 호출 차단. 새 탭에서 비밀번호·코드 입력 권장(기존 탭 스크립트가 입력을 볼 수 있음).
+- **Browser Spaces**: 관리 브라우저(Cefrium, LGPL-3.0-or-later, CEF/Chromium)에서 클라이언트별 탭 목록 분리·동시 실행. **모든 Space(개인 포함)가 한 Chromium 프로필/쿠키 공유**, 에이전트는 `page.evaluate`·`page.cdp`로 쿠키·비번 필드 접근 가능(문서에 명시된 트레이드오프). Personal Space는 소유자 전용.
+- **보안 기능**: Pause(재부팅 후에도 유지, MCP 503), Revoke All(등록·토큰·패스키·뷰어 세션 폐기), Recent activity(폰에서만, 인자·화면·입력 내용 제외, 클라이언트·도구·시간·결과만), Sensitive App Guard(보호 앱 목록), notification webhook, protected_ui(에이전트가 DroidPod 화면 못 봄), 스크립트 VM(Goja, 파일·네트워크·프로세스·타이머 없음, TypeScript 사전 검사).
+- **한계**: Android 9+ 필요, **PIN·패턴·비밀번호 입력 불가**, wake·스크린샷 지원 기기 편차, APK ~200MB, Tailscale 계정 필요, 공개 Funnel 시 CT 로그에 호스트명 노출.
+
+### 12.3 ChatGPT · Gemini 교차 논의 (2027-01-02, 동일 익명 프롬프트)
+- ChatGPT·Gemini 각각에 같은 익명 프롬프트를 던져 교차 검토를 받았다(대화 링크는 비공개 보관).
+- 질문 골자(개인정보·계정정보 없음): 항상 켜 둔 Windows PC + USB ADB 공기계 + 여러 벤더 MCP 호스트가 붙였다 떼는 개인 AI 허브의 레이어 분리·인증·권한·테넌트 분리·감사 로그·실패 복구·함정·4주 MVP·보안 필수 3가지.
+- **공통점(둘 다)**: ① 폰 안에 MCP를 직접 심지 말고 **PC 데몬을 SSOT·오케스트레이터**로, 폰은 워커(adb/scrcpy/접근성) ② MCP는 얇은 교체 계층 ③ stdio로 시작→localhost Streamable HTTP로 확장 ④ 기본 거부 + **코드 레벨 정책 엔진** + 독립 승인 UI + 1회용·만료 승인 토큰 ⑤ tenant_id 전면 태깅·append-only 감사 로그 ⑥ Windows Credential Manager/DPAPI ⑦ 멱등키·불확실 결과 자동 재실행 금지 ⑧ 캡차는 사람 핸드오프 ⑨ 비추천: 무인증 LAN HTTP, 프롬프트 기반 승인, 자격증명의 AI 세션 종속.
+- **차이**: ChatGPT는 **작업 상태 머신**과 "Exactly-once 가정 금지", "MCP를 보안 경계로 착각 금지"를 강조. Gemini는 `args_hash`·`screenshot_ref` 구체 스키마, `job_submit→job_status` 비동기 핸들, 민감 화면 마스킹·명령 화이트리스트·비상정지를 추가하고, "폰 내부 MCP 노출 비추천"을 명시.
+- **경고**: 둘 다 "모바일 UI 자동화를 API처럼 취급하지 말 것(scrcpy는 미러링 도구)", "캡차/WAF 자동 우회 집착 금지"를 꼽았다 → 이 설계서 §6 정직한 한계와 그대로 합치. 이 교차 논의는 주간 점검 때 필요하면 다시 돌린다(§7).
+
+### 12.4 참고한 공식 사실 (2027-01-02 확인)
+- Windows Subsystem for Android: 2025-03-05부터 Microsoft Store에서 제공 종료 (Microsoft Learn).
+- scrcpy v5.2(2026-12-22), Android 5.0(API 21)+ 필요 (GitHub).
+- MCP 스펙 2026-07-28: HTTP 전송 Authorization은 OAuth 2.1 기반, CIMD 우선·DCR deprecated, RFC 9728/8707/9207 준수 (modelcontextprotocol.io).
+- ChatGPT 커스텀 MCP 서버: 공개 HTTPS 엔드포인트 또는 Secure MCP Tunnel, OAuth/CIMD/DCR 지원, 로컬 서버 직접 연결 불가 (OpenAI Learn/Help).
+- Gemini 앱 커스텀 Connected Apps(MCP): 미국·18세 이상·영어·개인 Google 계정·기록 켜짐 조건, 공개 HTTPS Streamable HTTP (Google 지원/개발자 문서, 2026-10 기준 — 변동 가능).
+- Tailscale Funnel: 베타, MagicDNS+HTTPS 필요, 포트 443/8443/10000만, TLS 전용, 대역 제한 (Tailscale Docs).
+
+---
+
 ## 13. 공개 문서 보충 — 시나리오·정책 (2027-01-02)
 
 ### 13.1 회사 태블릿 텍스트 우선 시나리오 · 원격 접근
@@ -507,50 +556,3 @@ agy (Antigravity CLI, PC)  ── MCP(stdio) ──▶  PC 데몬(L2)  ── AD
 - 이 레포는 **공개(public)** 다. 실사용 값(실명·전화·이메일·주소·핸들·**예약 코드**·주문번호·계정 번호·토큰/키·구체적 위치·가족 이름)을 문서·예시·커밋 메시지·히스토리에 절대 넣지 않는다. 예시는 플레이스홀더(`<BOOKING_CODE>`, `<ORDER_NUMBER>`, `user@example.com`)만.
 - 사용자의 실제 데이터는 비공개 저장소(비공개 GitHub 백업 등)·비공개 문서·로컬 `%LOCALAPPDATA%\tanbungpod\`에만 둔다.
 - **푸시 전 자동 점검**: `scripts/check-public-safety.py`(pre-commit/pre-push 훅 `.githooks/`)가 토큰/키·전화·주민번호·이메일·개인 대화 링크·로컬 경로·예약 코드 형태·로컬 deny 목록을 검사해 걸리면 커밋/푸시를 막고 목록만 출력한다. 사용법: [`ops/repo-safety.md`](ops/repo-safety.md).
-
-## 12. 참고 자료
-
-### 12.1 참고 저장소 비교 (2027-01-02 기준, GitHub API로 라이선스·스타·릴리즈 확인)
-
-| 저장소 | 무엇 | 라이선스 | 스타 | 가져올 아이디어 | 버리거나 하지 않을 것 |
-|---|---|---|---|---|---|
-| [`HyunSeob/droidpod`](https://github.com/HyunSeob/droidpod) | 공기계 안에 Go MCP 서버+내장 Tailscale을 심은 원격 MCP (v1.4.0, 2027-01-01; Android 9+, APK ~200MB) | MIT | 1,249 | ① `sent/not_sent/unknown` 결과 계약 ② 화면 lease(한 번에 한 클라이언트) ③ `request_control` 사람 인계 링크 ④ Pause/Revoke·Recent activity 필드 설계 ⑤ protected app 가드 ⑥ Browser Space(클라이언트별 탭 분리) ⑦ `contract/`에 스키마·계약 테스트를 두는 방식 ⑧ checked TypeScript `run` 스크립트 아이디어 | 폰 내부 MCP 서버를 **주 구조**로 삼지 않음(PC가 SSOT), 단일 full-access 그랜트(테넌트별 스코프로 대체), 공개 Funnel 기본 노출, 모든 Space가 쿠키 공유하는 단일 프로필, 내장 Chromium(Cefrium, LGPL)의 무게·복잡도, PIN 자동 입력 불가를 전제로 한 흐름 |
-| [`Genymobile/scrcpy`](https://github.com/Genymobile/scrcpy) | Android 화면 미러·제어 (v5.2, 2026-12-22; Android 5.0+/API 21+) | Apache-2.0 | 159,901 | 화면 미러·입력·사람 인계 뷰어의 기반(scrcpy-server). 성숙·경량 | MCP·정책·승인 기능 없음(직접 레이어 필요). PC GUI 미러 창을 상시 켜둘 필요 없음 |
-| [`JuanCF/scrcpy-mcp`](https://github.com/JuanCF/scrcpy-mcp) | ADB+scrcpy MCP 서버(44 도구, stdio, Node 24+) | MIT | 167 | scrcpy 우선 입력(10~50배 빠름)·ADB 폴백, 이미지를 AI에 직접 반환 | 44개 원시 도구 나열(우리는 의도 단위·정책 게이트), 승인·감사·테넌트 없음, stdio 전용 |
-| [`openatx/uiautomator2`](https://github.com/openatx/uiautomator2) | Python UIAutomator2 래퍼 | MIT | 8,629 | L1 브리지 v0 구현(접근성 트리·선택자·입력) | 단독으로는 정책·복구 없음. 기기 내 instrumentation 의존 |
-| [`appium/appium`](https://github.com/appium/appium) | W3C WebDriver 모바일 자동화 | Apache-2.0 | 22,403 | 회귀 테스트·선택자 개념 참고 | 무겁고 서버·드라이버 생태계 큼 — v0에는 미도입 |
-| [`DeviceFarmer/stf`](https://github.com/DeviceFarmer/stf) | 브라우저 기반 다중 기기 제어 | Apache-2.0 | 4,773 | 다중 기기·웹 뷰어 개념 참고 | 규모·스택(오래된 Node/Android) 과함 — 미도입 |
-| [`modelcontextprotocol/servers`](https://github.com/modelcontextprotocol/servers) | MCP 레퍼런스 서버 | Apache-2.0(신규 기여)+MIT(기존) | 93,354 | 도구·리소스 설계 모범, 에러 처리 참고 | 런타임 의존 안 함 |
-| [`microsoft/playwright-mcp`](https://github.com/microsoft/playwright-mcp) | Playwright 기반 브라우저 MCP | Apache-2.0 | 41,736 | 접근성 스냅샷 기반 `snapshot/act` 패턴 → 우리 `web.snapshot/web.act` 설계에 차용 | 호스트에 원시 브라우저(쿠키·evaluate)를 그대로 주는 방식 — 우리는 워커 뒤로 숨김 |
-| [`CursorTouch/Windows-MCP`](https://github.com/CursorTouch/Windows-MCP) | Windows 데스크톱 제어 MCP | MIT | 13,392 | **데스크톱 소유권 게이트·유휴 타임아웃·정책 등급(relaxed/balanced/strict)** 아이디어 → 공기계 lease·승인 정책에 차용 | v0에서 PC 데스크톱 자체 제어는 범위 밖(PowerShell 도구는 위험) |
-| [`wonderwhy-er/DesktopCommanderMCP`](https://github.com/wonderwhy-er/DesktopCommanderMCP) | 터미널·파일 시스템 MCP | MIT | 10,748 | 파일 도구 설계 참고 | 권한이 넓어 v0 미도입 |
-| [`tailscale/tailscale`](https://github.com/tailscale/tailscale) | WireGuard 기반 사설망 | BSD-3-Clause | 42,202 | 원격 접속은 **tailnet 전용** 우선 | Funnel(공개 노출)은 베타·TLS 종료 노드 필요·대역 제한·CT 로그에 호스트명 노출 → 필요할 때만 |
-| [`cloudflare/cloudflared`](https://github.com/cloudflare/cloudflared) | Cloudflare Tunnel 클라이언트 | Apache-2.0 | 17,173 | 터널 대안(도메인 있으면 named tunnel) | 별도 도메인·계정 필요, quick tunnel은 임시 URL |
-| [`punkpeye/awesome-mcp-servers`](https://github.com/punkpeye/awesome-mcp-servers) | MCP 서버 목록 | MIT | 99,806 | 주간 점검 때 새 서버 탐색용 카탈로그 | — |
-
-> 라이선스 요약: 우리가 참고하는 오소스는 MIT/Apache-2.0/BSD-3-Clause. **개념만 참고하고 코드를 복사하면 라이선스 고지 의무**가 생기므로(특히 Apache-2.0은 NOTICE), v0는 개념 차용 + 직접 구현으로 간다.
-
-### 12.2 DroidPod v1.4.0 구조 (2027-01-01 릴리즈, MIT, Java+Go)
-
-- **구성**: `android-app/`(패키지 `me.hyunseob.droidpod`: `PhoneAccessibilityService` 화면 트리·입력·캡처, `NotificationBridgeService` 알림·인라인 답장·웹훅, `BrowserRpc` 관리 브라우저, `BrowserActivity` 로컬 뷰어) + `tsfunnel/`(Go: `tsnet`+Tailscale Funnel+ACME, OAuth 서버, MCP 서버, 웹훅) → APK에 `libtsfunnel.so`로 정적 링크. 앱↔서버 루프백 18787(RPC)/18788(제어)을 **실행마다 새 비밀**로 봉인. 루트 `contract/`(mcp-tools.json, mcp-inputs, events, tool-actions), `docs/`, `references/`, `plans/`, `scripts/`.
-- **MCP 도구 9개**: `run`(체크된 TypeScript 본문 + target phone/browser/both 또는 저장 스크립트), `help`, `screenshot`, `status`, `scripts`(list/get/save/delete), `request_control`, `release`, `files`, `update`. 스크립트 API: `phone.*`(read/readText/wait/apps/notifications/click/clipboard/type/scroll/drag/pinch/key/back/globalAction/openApp/openUrl/notificationAction/replyNotification/readList), `browser.*`(Space 생성·목록·선택), `page.*`(goto/snapshot/click/type/press/scroll/wait/resize/back/reload/close/upload/paste/evaluate/cdp), `files.*`.
-- **페어링·인증**: 폰에서 Tailscale 로그인(MagicDNS+HTTPS) → 폰 hostname이 MCP URL. OAuth 2.0 Authorization Code+PKCE S256 또는 Device Flow, 동적 클라이언트 등록, **6자리 페어링 코드는 폰의 HTTPS 동의 페이지에서만 입력**(5회 실패 시 30초 잠금, 2배씩 최대 15분). 토큰은 SHA-256 해시로 폰에 저장, access 30일·refresh 90일 비활성. 그랜트는 `droidpod` **하나(전체 권한)**다.
-- **Take Control**: 신뢰하는 브라우저에서 `/take`(패스키/페어링 코드, 30일 세션) → 폰·Browser Space를 사람이 조작. 5분 입력 없으면 폰은 홈 복귀 시도(Android 확인 필요). 사람 조작 중에는 해당 대상에 대해 에이전트 호출 차단. 새 탭에서 비밀번호·코드 입력 권장(기존 탭 스크립트가 입력을 볼 수 있음).
-- **Browser Spaces**: 관리 브라우저(Cefrium, LGPL-3.0-or-later, CEF/Chromium)에서 클라이언트별 탭 목록 분리·동시 실행. **모든 Space(개인 포함)가 한 Chromium 프로필/쿠키 공유**, 에이전트는 `page.evaluate`·`page.cdp`로 쿠키·비번 필드 접근 가능(문서에 명시된 트레이드오프). Personal Space는 소유자 전용.
-- **보안 기능**: Pause(재부팅 후에도 유지, MCP 503), Revoke All(등록·토큰·패스키·뷰어 세션 폐기), Recent activity(폰에서만, 인자·화면·입력 내용 제외, 클라이언트·도구·시간·결과만), Sensitive App Guard(보호 앱 목록), notification webhook, protected_ui(에이전트가 DroidPod 화면 못 봄), 스크립트 VM(Goja, 파일·네트워크·프로세스·타이머 없음, TypeScript 사전 검사).
-- **한계**: Android 9+ 필요, **PIN·패턴·비밀번호 입력 불가**, wake·스크린샷 지원 기기 편차, APK ~200MB, Tailscale 계정 필요, 공개 Funnel 시 CT 로그에 호스트명 노출.
-
-### 12.3 ChatGPT · Gemini 교차 논의 (2027-01-02, 동일 익명 프롬프트)
-- ChatGPT·Gemini 각각에 같은 익명 프롬프트를 던져 교차 검토를 받았다(대화 링크는 비공개 보관).
-- 질문 골자(개인정보·계정정보 없음): 항상 켜 둔 Windows PC + USB ADB 공기계 + 여러 벤더 MCP 호스트가 붙였다 떼는 개인 AI 허브의 레이어 분리·인증·권한·테넌트 분리·감사 로그·실패 복구·함정·4주 MVP·보안 필수 3가지.
-- **공통점(둘 다)**: ① 폰 안에 MCP를 직접 심지 말고 **PC 데몬을 SSOT·오케스트레이터**로, 폰은 워커(adb/scrcpy/접근성) ② MCP는 얇은 교체 계층 ③ stdio로 시작→localhost Streamable HTTP로 확장 ④ 기본 거부 + **코드 레벨 정책 엔진** + 독립 승인 UI + 1회용·만료 승인 토큰 ⑤ tenant_id 전면 태깅·append-only 감사 로그 ⑥ Windows Credential Manager/DPAPI ⑦ 멱등키·불확실 결과 자동 재실행 금지 ⑧ 캡차는 사람 핸드오프 ⑨ 비추천: 무인증 LAN HTTP, 프롬프트 기반 승인, 자격증명의 AI 세션 종속.
-- **차이**: ChatGPT는 **작업 상태 머신**과 "Exactly-once 가정 금지", "MCP를 보안 경계로 착각 금지"를 강조. Gemini는 `args_hash`·`screenshot_ref` 구체 스키마, `job_submit→job_status` 비동기 핸들, 민감 화면 마스킹·명령 화이트리스트·비상정지를 추가하고, "폰 내부 MCP 노출 비추천"을 명시.
-- **경고**: 둘 다 "모바일 UI 자동화를 API처럼 취급하지 말 것(scrcpy는 미러링 도구)", "캡차/WAF 자동 우회 집착 금지"를 꼽았다 → 이 설계서 §6 정직한 한계와 그대로 합치. 이 교차 논의는 주간 점검 때 필요하면 다시 돌린다(§7).
-
-### 12.4 참고한 공식 사실 (2027-01-02 확인)
-- Windows Subsystem for Android: 2025-03-05부터 Microsoft Store에서 제공 종료 (Microsoft Learn).
-- scrcpy v5.2(2026-12-22), Android 5.0(API 21)+ 필요 (GitHub).
-- MCP 스펙 2026-07-28: HTTP 전송 Authorization은 OAuth 2.1 기반, CIMD 우선·DCR deprecated, RFC 9728/8707/9207 준수 (modelcontextprotocol.io).
-- ChatGPT 커스텀 MCP 서버: 공개 HTTPS 엔드포인트 또는 Secure MCP Tunnel, OAuth/CIMD/DCR 지원, 로컬 서버 직접 연결 불가 (OpenAI Learn/Help).
-- Gemini 앱 커스텀 Connected Apps(MCP): 미국·18세 이상·영어·개인 Google 계정·기록 켜짐 조건, 공개 HTTPS Streamable HTTP (Google 지원/개발자 문서, 2026-10 기준 — 변동 가능).
-- Tailscale Funnel: 베타, MagicDNS+HTTPS 필요, 포트 443/8443/10000만, TLS 전용, 대역 제한 (Tailscale Docs).
