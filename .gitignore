@@ -1,0 +1,87 @@
+# ---- 비밀값·개인 데이터 (레포에 절대 넣지 않음) ----
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+credentials/
+policy.local.yaml
+*.local.json
+*.local.yaml
+
+# 로컬 상태·로그·브라우저 프로필·화면 캡처 (레포 밖에 두는 것들)
+state/
+state.db
+state.db-*
+audit/
+logs/
+*.log
+browser-profile/
+profile/
+captures/
+screenshots/
+*.png.tmp
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+env/
+.uv/
+.python-version
+.venv*/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+.ipynb_checkpoints/
+
+# ---- Node ----
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.pnpm-store/
+
+# ---- Windows ----
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+*.lnk
+*.tmp
+*.bak
+*.stackdump
+[Dd]esktop.ini
+NTUSER.DAT*
+*.regtrans-ms
+*.blf
+*.lock
+
+# ---- Android / Gradle ----
+.gradle/
+local.properties
+*.apk
+*.aab
+*.ap_
+*.dex
+captures/
+.externalNativeBuild/
+.cxx/
+
+# ---- IDE / OS ----
+.vscode/
+.idea/
+*.swp
+.DS_Store
