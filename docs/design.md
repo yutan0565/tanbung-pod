@@ -1,6 +1,6 @@
-# tanbungpod 설계서 (초안 v0.1)
+# tanbungpod 설계서 (초안 v0.2)
 
-> 작성: 2027-01-02 · 초안 작성: AI 비서 탄붕이 · 상태: **검토용 초안**
+> 작성: 2027-01-02 · v0.2 갱신: 2027-01-02 (확정 결정 반영, §4.4·§8.0·§10·§11) · 초안 작성: AI 비서 탄붕이 · 상태: **검토용 초안**
 > 프로젝트 이름: **tanbungpod**(탄붕 팟) · 레포: **`tanbungpod`** 단일 레포(`windows/` · `android/` · `protocol/`) · 공개 범위: **공개(public)** · 라이선스: **MIT** (2027-01-02 결정)
 > **v0 AI 호스트: Antigravity CLI(`agy`) — Google 계정 하나로 통일** (2027-01-02 결정, §4.4)
 > 이 문서는 조사·설계 문서다. PC 세팅/설치와 코드 구현은 아직 하지 않았고, 레포는 2027-01-02 공개로 생성되었다.
@@ -447,6 +447,66 @@ tanbungpod/
 - 클라우드 호스트별 MCP 커스텀 커넥터의 국내 계정 가용성(변동 가능).
 
 ---
+
+## 13. 공개 문서 보충 — 시나리오·정책 (2027-01-02)
+
+### 13.1 회사 태블릿 텍스트 우선 시나리오 · 원격 접근
+
+> 상세: [`ops/remote-tablet.md`](ops/remote-tablet.md) · 결정: [`adr/0004-remote-access-tailscale.md`](adr/0004-remote-access-tailscale.md)
+
+- **환경**: 회사에서 **태블릿 + 키보드**로 짧게 타이핑한 한 줄 지시. **음성 없음, 카메라 없음.** 통화하듯 말로 지시할 수 없다.
+- **흐름**: 태블릿(Antigravity 앱/CLI, 회사 테넌트 `antigravity-cli-corp`) → (tailnet) → 집 PC 데몬 MCP → 작업 큐(job). 진행 상황은 **짧은 텍스트 응답·상태 한 줄**. 승인이 필요하면 **태블릿 브라우저로 열 수 있는 로컬 승인 페이지(링크 카드)** 로 소유자가 결정한다(승인 결정은 MCP 도구로 못 한다). 사람 인계가 필요한 화면은 **텍스트 설명 + 스크린샷 이미지**로 전달한다(카메라 불가 전제).
+- **회사 세션 범위**: 회사 업무·일반 조회·코딩 보조만. 금융·본인 인증·개인 메일·사적 계정은 도구 목록에도 뜨지 않고 기본 거부(§13.4).
+- **사내 Wi-Fi 제약**: 사내 Wi-Fi에서 나가는 포트가 막혀 있을 수 있다. **UDP 41641 차단 시 Tailscale은 다른 UDP 또는 DERP(443/HTTPS)로 폴백**(암호화 유지, 지연·대역폭 저하 감수 — 텍스트 위주는 무난, 화면 캡처는 느려질 수 있음). **443 아웃바운드까지 막히면** Tailscale 단독 불가 → 사내 IT에 허용 여부 확인 → 사내가 허용하는 원격 접속 방식 확인 → (허용 시) Cloudflare Tunnel 같은 HTTPS 경로 검토(기본 UDP/TCP 7844 사용) → 안 되면 개인 테더링/사외망.
+- **확인됨 vs 미확인**: 사내 Wi-Fi에서 **Antigravity 앱 자체 동작은 확인됨**. 사내 Wi-Fi에서 **집 PC 도달은 아직 미확인** — `ops/remote-tablet.md` §4의 1회 스모크 체크(tailnet 연결 → `tailscale ping` direct/via DERP 기록 → 데몬 TCP 포트 → 테넌트 인증 → `tanbungpod.status` → 정책 확인 → 재부팅 복구)로 확인한다.
+- **원격 접속 = 조건부 권장 Tailscale Personal**: 공기계는 tailnet에서 빼고 **PC 데몬만 ACL로 잠근다**(`tag:tanbungpod`, Grants `src(소유자 기기) → dst tag:tanbungpod → tcp:<데몬포트>`). 공기계는 USB ADB 전용 워커(안드로이드 VPN 슬롯은 1개). PC가 꺼지면 tailnet으로도 깨울 수 없어 v1 초기엔 WoL 없이 절전 끄기 + 전원 복구 자동 부팅으로 간다.
+
+### 13.2 PC(Antigravity CLI 호스트) → 안드로이드 폰 제어 방향 (사용자 시나리오)
+
+Antigravity가 PC에서 `agy`로 지시하면, PC 데몬이 **L1 Device Bridge**(ADB + uiautomator2 + scrcpy)를 MCP 도구로 노출해 폰을 제어한다.
+
+```
+agy (Antigravity CLI, PC)  ── MCP(stdio) ──▶  PC 데몬(L2)  ── ADB + Device Bridge v1 ──▶  Android 기기(L1)
+   device.read_screen / device.screenshot / device.apps / device.notifications
+   device.tap / device.swipe / device.type / device.key / device.back / device.open_app / device.reply_notification
+   device.wait / lease.status          (§MCP tools.v1.json)
+   [정책 엔진·승인 게이트·lease(fencing)·감사]                [screen.tree/capture, input.*, app.launch/list, notification.*, files.*]
+```
+
+| 대상 | 연결 방식 | 시점 | 위험·규칙 |
+|---|---|---|---|
+| **공기계(개발·자동화용)** | USB 직결 ADB, 상시 연결 | **v0 범위** | 위험 낮음. 전용 계정·공장 초기화, `adb tcpip` 안 씀, Tailscale 미설치 |
+| **사용자의 주 핸드폰** | ① 무선 ADB(`adb tcpip`) — **기본 비활성**, 켤 때만 **tailnet 내부에서만** 허용(공인 노출·포트포워딩 금지), 사용 후 즉시 끔 ② 폰에서 시작하는 접속(폰의 Antigravity 앱/동반 앱 → PC, PC가 밖에서 먼저 여는 포트 없음) ③ 사람 인계(Take Control) | **v1 이후 권장** (v0는 공기계 USB만) | 위험 높음 → 정책 기본값 `deny`. 같은 네트워크의 다른 기기가 접근 가능, 앱이 접근성 자동화·ADB 입력을 탐지할 수 있음, `FLAG_SECURE`·보안 키보드로 캡처·입력 불가 → 사람 인계 |
+
+- **주 핸드폰 허용 범위 예시**: 알림 읽기·요약, 알림 인라인 답장(매 건 승인), 파일 전송(허용 디렉터리만), 화면 캡처(마스킹), 앱 실행(허용 목록).
+- **항상 차단**: 금융 앱(토스·뱅킹·카드)·본인 인증(간편인증·정부24 인증·OTP)·결제·송금·계정 변경·잠금 해제/PIN 입력 → `protectedApps`(`block_all_tools`) + 사람 인계. 금융 앱은 읽기조차 하지 않는다.
+- **이 시나리오의 v0 범위**: 공기계 USB 제어까지. 주 핸드폰 무선 제어는 v1 이후(정책·동반 앱 구현 포함).
+
+### 13.3 연락 채널 원칙 — 전화·메일 (사용자 정책)
+
+- **전화는 소유자가 그 건에 대해 허용할 때만** 한다. 기본은 전화하지 않는다(재고 확인 등은 소유자가 직접).
+- **기본은 이메일 또는 웹 문의 폼.** 응답이 느려도 괜찮다는 것이 소유자의 판단이다.
+- **메일 발송은 소유자 확인 후에만.** 받는 곳의 국가 언어로 쓴다: 한국 매장·고객센터=한국어, 일본=일본어(경어체), 영어권=영어. 외국어 메일은 소유자용 한국어 요약 동봉.
+- 작성 원칙·언어별 주의점·템플릿·금지 사항: [`email-templates.md`](email-templates.md)
+
+### 13.4 금융·본인 인증 불변식 · 출처(테넌트)별 스코프 축소 (정책 결정 2027-01-02)
+
+- **금융 앱·본인 인증(토스, 뱅킹, 간편인증, 정부24 인증, OTP 등)은 에이전트가 읽거나 조작하지 않는다.** 인증은 소유자가 **메인폰에서 직접** 한다. 회사(테넌트)에 금융·인증 정보가 넘어가지 않게 하려는 목적도 있다.
+  - `protectedApps`: `mode: block_all_tools`(금융 앱) / `human_only`(인증 앱). 서비스 규칙: `login/authenticate: human_only`, `pay: deny`, `read: deny`.
+- **출처(테넌트) 기반 스코프 축소**: 회사 태블릿·사내 네트워크 세션(`antigravity-cli-corp`)에는 **업무 범위만 허용**한다. 개인 금융·인증·메일·사적 계정 관련 도구는 **목록에도 뜨지 않거나**(`enabledTools` 화이트리스트) 기본 거부(`deniedServices`).
+
+| 테넌트 | 예 | 허용 스코프 | 노출 금지(목록에서 숨김) |
+|---|---|---|---|
+| 개인 홈 호스트 | `antigravity-cli` (집 PC·local stdio) | `read`, `job:write`, `device:lease`, `device:read`, `web:read` (+ 소유자 승인 시 `device:act`, `web:act`, `audit:read`) | — |
+| 회사 태블릿 호스트 | `antigravity-cli-corp` (사내 Wi-Fi) | `read`, `web:read`만 | `device:*`, `web:act`, `audit:read`, 금융·인증·개인 메일 서비스, `recipe:*` |
+
+- 자세한 정책 예시: `protocol/policy/policy.example.yaml`, 설명: [`limits-and-policy.md`](limits-and-policy.md) §3·§4.
+
+### 13.5 공개 레포 안전 규칙 (2027-01-02)
+
+- 이 레포는 **공개(public)** 다. 실사용 값(실명·전화·이메일·주소·핸들·**예약 코드**·주문번호·계정 번호·토큰/키·구체적 위치·가족 이름)을 문서·예시·커밋 메시지·히스토리에 절대 넣지 않는다. 예시는 플레이스홀더(`<BOOKING_CODE>`, `<ORDER_NUMBER>`, `user@example.com`)만.
+- 사용자의 실제 데이터는 비공개 저장소(비공개 GitHub 백업 등)·비공개 문서·로컬 `%LOCALAPPDATA%\tanbungpod\`에만 둔다.
+- **푸시 전 자동 점검**: `scripts/check-public-safety.py`(pre-commit/pre-push 훅 `.githooks/`)가 토큰/키·전화·주민번호·이메일·개인 대화 링크·로컬 경로·예약 코드 형태·로컬 deny 목록을 검사해 걸리면 커밋/푸시를 막고 목록만 출력한다. 사용법: [`ops/repo-safety.md`](ops/repo-safety.md).
 
 ## 12. 참고 자료
 

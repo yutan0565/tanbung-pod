@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:tanbungpod:protocol:device-bridge:v1:methods",
+  "title": "tanbungpod Device Bridge v1 methods (draft)",
+  "description": "PC 데몬(L2) ↔ 안드로이드 공기계 브리지(L1) 사이 로컬 JSON-RPC 계약. 전송은 adb forward/reverse로 만든 로컬 포트(또는 USB 직결) 위 JSON-RPC 2.0. 브리지에는 로직·정책·비밀값이 없다.",
+  "schemaVersion": "1.0.0",
+  "status": "draft",
+  "protocol": {
+    "name": "tanbungpod.device-bridge",
+    "version": "1.0.0",
+    "transport": "adb forward/reverse 로컬 포트 위 JSON-RPC 2.0 (Content-Length framing). 네트워크 ADB(adb tcpip) 사용 금지.",
+    "request": { "$ref": "schemas.json#/$defs/Request" },
+    "response": { "$ref": "schemas.json#/$defs/Response" },
+    "writeResult": { "$ref": "schemas.json#/$defs/WriteResult" },
+    "outcomes": "outcomes.json",
+    "errors": "errors.json"
+  },
+  "identifiers": {
+    "requestId": "JSON-RPC id (문자열 또는 정수). 브리지는 응답에 그대로 돌려준다.",
+    "idempotencyKey": "쓰기 메서드 필수. PC 데몬이 8~128자로 발급. 같은 키의 재전송은 재실행 없이 기존 receipt를 돌려준다(브리지는 최근 키 캐시를 유지, 최소 10분 또는 1000건)."
+  },
+  "lease": {
+    "description": "물리 화면은 하나뿐이다. 화면을 읽거나 조작하는 모든 요청은 lease.holder가 일치해야 한다. PC 데몬이 작업(job) 단위로 lease를 잡고 갱신한다.",
+    "rules": [
+      "lease.acquire 없이 screen.* / input.* / app.launch / notification.action|reply 호출 시 LEASE_HELD 또는 LEASE_EXPIRED.",
+      "ttl 기본 30초, 최대 300초. PC 데몬이 lease.renew로 갱신. 만료된 lease로 온 요청은 실행하지 않는다.",
+      "다른 holder가 lease를 쥐고 있으면 즉시 LEASE_HELD(대기하지 않고 거절 — 데몬이 재시도 시점을 정한다).",
+      "fencing: lease.acquire 마다 단조 증가 epoch를 발급한다. 모든 화면·입력 요청은 leaseEpoch를 실어 보내야 하고, 현재 epoch보다 작으면 LEASE_STALE(not_sent)로 거절한다. TTL 만료 후 이전 holder가 늦게 보낸 명령을 막는다.",
+      "화면 검사(expectedScreenHash)와 입력 주입은 같은 lease·같은 epoch 안에서 직렬화한다(검사와 주입 사이 TOCTOU 방지).",
+      "사람 인계(Take Control) 중에는 데몬이 lease를 사람에게 넘기고(새 epoch), 에이전트 요청은 거절한다."
+    ]
+  },
+  "methods": [
+    { "name": "device.status", "kind": "read", "mutating": false, "params": { "$ref": "schemas.json#/$defs/EmptyParams" }, "result": { "$ref": "schemas.json#/$defs/DeviceStatus" }, "description": "기기·화면·브리지·ADB 상태, 잠금 여부, 현재 포그라운드 앱, lease 상태." },
+
+    { "name": "lease.acquire", "kind": "control", "mutating": false, "params": { "$ref": "schemas.json#/$defs/LeaseAcquireParams" }, "result": { "$ref": "schemas.json#/$defs/Lease" }, "description": "화면 lease를 잡는다. holder(작업 ID)와 ttl_seconds." },
+    { "name": "lease.renew", "kind": "control", "mutating": false, "params": { "$ref": "schemas.json#/$defs/LeaseRenewParams" }, "result": { "$ref": "schemas.json#/$defs/Lease" }, "description": "lease TTL을 갱신한다." },
+    { "name": "lease.release", "kind": "control", "mutating": false, "params": { "$ref": "schemas.json#/$defs/LeaseReleaseParams" }, "result": { "$ref": "schemas.json#/$defs/LeaseReleaseResult" }, "description": "lease를 반납한다." },
+
+    { "name": "screen.tree", "kind": "read", "mutating": false, "params": { "$ref": "schemas.json#/$defs/ScreenTreeParams" }, "result": { "$ref": "schemas.json#/$defs/ScreenTree" }, "description": "접근성 트리(노드 목록)와 화면 해시를 돌려준다. 잠금 화면이면 DEVICE_LOCKED." },
+    { "name": "screen.capture", "kind": "read", "mutating": false, "params": { "$ref": "schemas.json#/$defs/ScreenCaptureParams" }, "result": { "$ref": "schemas.json#/$defs/CaptureResult" }, "description": "화면 캡처(PNG, base64). FLAG_SECURE로 막히면 CAPTURE_BLOCKED." },
+
+    { "name": "input.tap", "kind": "write", "mutating": true, "params": { "$ref": "schemas.json#/$defs/InputTapParams" }, "result": { "$ref": "schemas.json#/$defs/WriteResult" }, "description": "좌표(x,y) 또는 노드 선택자 탭. expected_screen_hash가 다르면 실행하지 않고 SCREEN_CHANGED." },
+    { "name": "input.swipe", "kind": "write", "mutating": true, "params": { "$ref": "schemas.json#/$defs/InputSwipeParams" }, "result": { "$ref": "schemas.json#/$defs/WriteResult" }, "description": "스와이프(x1,y1 → x2,y2, duration_ms)." },
+    { "name": "input.type", "kind": "write", "mutating": true, "params": { "$ref": "schemas.json#/$defs/InputTypeParams" }, "result": { "$ref": "schemas.json#/$defs/WriteResult" }, "description": "텍스트 입력. 비밀번호·PIN·OTP 필드는 SECURE_INPUT_BLOCKED." },
+    { "name": "input.key", "kind": "write", "mutating": true, "params": { "$ref": "schemas.json#/$defs/InputKeyParams" }, "result": { "$ref": "schemas.json#/$defs/WriteResult" }, "description": "시스템 키(home, enter, del, search, back)." },
+    { "name": "input.back", "kind": "write", "mutating": true, "params": { "$ref": "schemas.json#/$defs/InputBackParams" }, "result": { "$ref": "schemas.json#/$defs/WriteResult" }, "description": "시스템 뒤로가기." },
+
+    { "name": "app.launch", "kind": "write", "mutating": true, "params": { "$ref": "schemas.json#/$defs/AppLaunchParams" }, "result": { "$ref": "schemas.json#/$defs/WriteResult" }, "description": "패키지명 또는 앱 이름으로 앱 실행. 보호 앱은 PC 정책이 먼저 차단하고, 브리지도 app_guard 목록을 안다." },
+    { "name": "app.list", "kind": "read", "mutating": false, "params": { "$ref": "schemas.json#/$defs/AppListParams" }, "result": { "$ref": "schemas.json#/$defs/AppListResult" }, "description": "설치된 앱 목록." },
+
+    { "name": "notification.list", "kind": "read", "mutating": false, "params": { "$ref": "schemas.json#/$defs/NotificationListParams" }, "result": { "$ref": "schemas.json#/$defs/NotificationListResult" }, "description": "최근 알림 요약 목록." },
+    { "name": "notification.action", "kind": "write", "mutating": true, "params": { "$ref": "schemas.json#/$defs/NotificationActionParams" }, "result": { "$ref": "schemas.json#/$defs/WriteResult" }, "description": "알림의 버튼(액션) 하나를 누른다." },
+    { "name": "notification.reply", "kind": "write", "mutating": true, "params": { "$ref": "schemas.json#/$defs/NotificationReplyParams" }, "result": { "$ref": "schemas.json#/$defs/WriteResult" }, "description": "알림 인라인 답장. 발송이므로 PC 정책상 매 건 승인 대상이다." },
+
+    { "name": "files.push", "kind": "write", "mutating": true, "params": { "$ref": "schemas.json#/$defs/FilesPushParams" }, "result": { "$ref": "schemas.json#/$defs/WriteResult" }, "description": "PC → 기기 파일 전송. 허용 디렉터리(예: Download/tanbungpod)만." },
+    { "name": "files.pull", "kind": "read", "mutating": false, "params": { "$ref": "schemas.json#/$defs/FilesPullParams" }, "result": { "$ref": "schemas.json#/$defs/FilesPullResult" }, "description": "기기 → PC 파일 가져오기(허용 디렉터리만)." },
+
+    { "name": "clipboard.get", "kind": "read", "mutating": false, "params": { "$ref": "schemas.json#/$defs/EmptyParams" }, "result": { "$ref": "schemas.json#/$defs/ClipboardResult" }, "description": "클립보드 읽기(민감 가능 — PC 정책상 보호 앱에선 차단)." },
+    { "name": "clipboard.set", "kind": "write", "mutating": true, "params": { "$ref": "schemas.json#/$defs/ClipboardSetParams" }, "result": { "$ref": "schemas.json#/$defs/WriteResult" }, "description": "클립보드 쓰기." }
+  ]
+}

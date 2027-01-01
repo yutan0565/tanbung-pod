@@ -1,0 +1,412 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:tanbungpod:protocol:device-bridge:v1:schemas",
+  "title": "tanbungpod Device Bridge v1 schemas (draft)",
+  "$defs": {
+    "EmptyParams": { "type": "object", "additionalProperties": false, "properties": {} },
+
+    "Request": {
+      "type": "object",
+      "required": ["jsonrpc", "id", "method", "params"],
+      "properties": {
+        "jsonrpc": { "const": "2.0" },
+        "id": { "type": ["string", "integer"] },
+        "method": { "type": "string" },
+        "params": { "type": "object" },
+        "protocolVersion": { "type": "string", "default": "1.0.0" },
+        "leaseEpoch": { "type": "integer", "minimum": 1, "description": "lease fencing 토큰. screen.* / input.* / app.launch / notification.action|reply 요청에 필수. 현재 epoch보다 작으면 LEASE_STALE(not_sent)." }
+      }
+    },
+    "LeaseToken": {
+      "type": "object",
+      "required": ["holder", "epoch"],
+      "properties": {
+        "holder": { "type": "string", "minLength": 8, "maxLength": 128 },
+        "epoch": { "type": "integer", "minimum": 1 }
+      }
+    },
+
+    "Response": {
+      "type": "object",
+      "required": ["jsonrpc", "id"],
+      "properties": {
+        "jsonrpc": { "const": "2.0" },
+        "id": { "type": ["string", "integer", "null"] },
+        "result": { "type": "object" },
+        "error": { "$ref": "#/$defs/Error" }
+      }
+    },
+
+    "Error": {
+      "type": "object",
+      "required": ["code", "message"],
+      "properties": {
+        "code": { "type": "integer", "description": "JSON-RPC 정수 코드(-32602, -32601, -320xx)" },
+        "message": { "type": "string", "maxLength": 300 },
+        "data": {
+          "type": "object",
+          "properties": {
+            "code": { "type": "string", "description": "errors.json의 문자열 코드" },
+            "retryable": { "type": "boolean" },
+            "detail": { "type": "string", "maxLength": 300 }
+          },
+          "required": ["code"]
+        }
+      }
+    },
+
+    "Rect": {
+      "type": "object",
+      "required": ["x", "y", "w", "h"],
+      "properties": {
+        "x": { "type": "integer", "minimum": 0 },
+        "y": { "type": "integer", "minimum": 0 },
+        "w": { "type": "integer", "minimum": 0 },
+        "h": { "type": "integer", "minimum": 0 }
+      }
+    },
+
+    "DeviceStatus": {
+      "type": "object",
+      "required": ["connected", "locked", "bridgeVersion"],
+      "properties": {
+        "connected": { "type": "boolean" },
+        "locked": { "type": "boolean" },
+        "screenOn": { "type": "boolean" },
+        "androidVersion": { "type": "string", "maxLength": 16 },
+        "sdkInt": { "type": "integer", "minimum": 21 },
+        "screen": {
+          "type": "object",
+          "properties": {
+            "width": { "type": "integer" },
+            "height": { "type": "integer" },
+            "rotation": { "type": "integer", "enum": [0, 1, 2, 3] }
+          }
+        },
+        "foregroundPackage": { "type": ["string", "null"], "maxLength": 200 },
+        "captureBlocked": { "type": "boolean", "description": "현재 화면이 FLAG_SECURE 등으로 캡처 불가인지" },
+        "bridgeVersion": { "type": "string" },
+        "protocolVersion": { "type": "string" },
+        "lease": { "$ref": "#/$defs/Lease" }
+      }
+    },
+
+    "Lease": {
+      "type": "object",
+      "required": ["holder", "epoch", "expiresAt"],
+      "properties": {
+        "holder": { "type": ["string", "null"], "maxLength": 128 },
+        "epoch": { "type": "integer", "minimum": 1, "description": "단조 증가 fencing 토큰. 새 lease 획득마다 1씩 증가하며 재사용하지 않는다" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "ttlSeconds": { "type": "integer", "minimum": 1, "maximum": 300 }
+      }
+    },
+    "LeaseAcquireParams": {
+      "type": "object",
+      "required": ["holder", "ttlSeconds"],
+      "additionalProperties": false,
+      "properties": {
+        "holder": { "type": "string", "minLength": 8, "maxLength": 128 },
+        "ttlSeconds": { "type": "integer", "minimum": 1, "maximum": 300, "default": 30 }
+      }
+    },
+    "LeaseRenewParams": {
+      "type": "object",
+      "required": ["holder"],
+      "additionalProperties": false,
+      "properties": {
+        "holder": { "type": "string", "minLength": 8, "maxLength": 128 },
+        "ttlSeconds": { "type": "integer", "minimum": 1, "maximum": 300, "default": 30 }
+      }
+    },
+    "LeaseReleaseParams": {
+      "type": "object",
+      "required": ["holder"],
+      "additionalProperties": false,
+      "properties": { "holder": { "type": "string", "minLength": 8, "maxLength": 128 } }
+    },
+    "LeaseReleaseResult": {
+      "type": "object",
+      "required": ["released"],
+      "properties": { "released": { "type": "boolean" } }
+    },
+
+    "ScreenNode": {
+      "type": "object",
+      "required": ["id", "class", "bounds"],
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "parentId": { "type": ["string", "null"] },
+        "class": { "type": "string", "maxLength": 200 },
+        "text": { "type": ["string", "null"], "maxLength": 500 },
+        "description": { "type": ["string", "null"], "maxLength": 500 },
+        "resourceId": { "type": ["string", "null"], "maxLength": 200 },
+        "clickable": { "type": "boolean" },
+        "enabled": { "type": "boolean" },
+        "editable": { "type": "boolean" },
+        "password": { "type": "boolean", "description": "입력란 비밀번호 여부(이면 자동 입력 금지)" },
+        "checked": { "type": ["boolean", "null"] },
+        "bounds": { "$ref": "#/$defs/Rect" },
+        "depth": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "ScreenTreeParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxDepth": { "type": "integer", "minimum": 1, "maximum": 24, "default": 12 },
+        "maxNodes": { "type": "integer", "minimum": 1, "maximum": 400, "default": 120 },
+        "includeBounds": { "type": "boolean", "default": true }
+      }
+    },
+    "ScreenTree": {
+      "type": "object",
+      "required": ["screenHash", "nodes"],
+      "properties": {
+        "screenHash": { "type": "string", "maxLength": 64, "description": "화면 트리 내용의 해시(변경 감지·expected_screen_hash 용)" },
+        "package": { "type": "string", "maxLength": 200 },
+        "nodes": { "type": "array", "maxItems": 400, "items": { "$ref": "#/$defs/ScreenNode" } },
+        "truncated": { "type": "boolean" }
+      }
+    },
+    "ScreenCaptureParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "crop": { "$ref": "#/$defs/Rect" },
+        "format": { "type": "string", "enum": ["png", "jpeg"], "default": "png" },
+        "maxWidth": { "type": "integer", "minimum": 100, "maximum": 2160, "default": 1080 }
+      }
+    },
+    "CaptureResult": {
+      "type": "object",
+      "required": ["imageBase64", "mimeType", "width", "height", "screenHash"],
+      "properties": {
+        "imageBase64": { "type": "string", "contentEncoding": "base64" },
+        "mimeType": { "type": "string", "enum": ["image/png", "image/jpeg"] },
+        "width": { "type": "integer" },
+        "height": { "type": "integer" },
+        "screenHash": { "type": "string", "maxLength": 64 },
+        "redacted": { "type": "boolean", "default": false }
+      }
+    },
+
+    "NodeSelector": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "resourceId": { "type": "string", "maxLength": 200 },
+        "text": { "type": "string", "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 200 }
+      },
+      "minProperties": 1
+    },
+    "InputTapParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "idempotencyKey": { "type": "string", "minLength": 8, "maxLength": 128 },
+        "x": { "type": "integer", "minimum": 0 },
+        "y": { "type": "integer", "minimum": 0 },
+        "target": { "$ref": "#/$defs/NodeSelector" },
+        "expectedScreenHash": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["idempotencyKey"],
+      "anyOf": [ { "required": ["x", "y"] }, { "required": ["target"] } ]
+    },
+    "InputSwipeParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "idempotencyKey": { "type": "string", "minLength": 8, "maxLength": 128 },
+        "x1": { "type": "integer", "minimum": 0 },
+        "y1": { "type": "integer", "minimum": 0 },
+        "x2": { "type": "integer", "minimum": 0 },
+        "y2": { "type": "integer", "minimum": 0 },
+        "durationMs": { "type": "integer", "minimum": 50, "maximum": 5000, "default": 300 }
+      },
+      "required": ["idempotencyKey", "x1", "y1", "x2", "y2"]
+    },
+    "InputTypeParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "idempotencyKey": { "type": "string", "minLength": 8, "maxLength": 128 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "target": { "$ref": "#/$defs/NodeSelector" },
+        "submit": { "type": "boolean", "default": false },
+        "expectedScreenHash": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["idempotencyKey", "text"]
+    },
+    "InputKeyParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "idempotencyKey": { "type": "string", "minLength": 8, "maxLength": 128 },
+        "key": { "type": "string", "enum": ["home", "enter", "del", "search", "back"] }
+      },
+      "required": ["idempotencyKey", "key"]
+    },
+    "InputBackParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "idempotencyKey": { "type": "string", "minLength": 8, "maxLength": 128 } },
+      "required": ["idempotencyKey"]
+    },
+    "AppLaunchParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "idempotencyKey": { "type": "string", "minLength": 8, "maxLength": 128 },
+        "package": { "type": "string", "maxLength": 200 },
+        "app": { "type": "string", "maxLength": 80 }
+      },
+      "required": ["idempotencyKey"],
+      "oneOf": [ { "required": ["package"] }, { "required": ["app"] } ]
+    },
+    "AppListParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "includeSystem": { "type": "boolean", "default": false } }
+    },
+    "AppInfo": {
+      "type": "object",
+      "required": ["package", "label"],
+      "properties": {
+        "package": { "type": "string" },
+        "label": { "type": "string" },
+        "versionName": { "type": ["string", "null"] },
+        "system": { "type": "boolean" }
+      }
+    },
+    "AppListResult": {
+      "type": "object",
+      "required": ["apps"],
+      "properties": { "apps": { "type": "array", "maxItems": 500, "items": { "$ref": "#/$defs/AppInfo" } } }
+    },
+
+    "Notification": {
+      "type": "object",
+      "required": ["key", "package", "postedAt"],
+      "properties": {
+        "key": { "type": "string", "maxLength": 128 },
+        "package": { "type": "string" },
+        "appLabel": { "type": ["string", "null"] },
+        "title": { "type": ["string", "null"], "maxLength": 300 },
+        "text": { "type": ["string", "null"], "maxLength": 1000 },
+        "postedAt": { "type": "string", "format": "date-time" },
+        "actions": {
+          "type": "array",
+          "maxItems": 5,
+          "items": {
+            "type": "object",
+            "required": ["index", "label"],
+            "properties": { "index": { "type": "integer", "minimum": 0 }, "label": { "type": "string" }, "isReply": { "type": "boolean" } }
+          }
+        },
+        "sensitive": { "type": "boolean", "description": "마스킹된 알림인지(민감 앱)" }
+      }
+    },
+    "NotificationListParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "limit": { "type": "integer", "minimum": 1, "maximum": 50, "default": 20 },
+        "packages": { "type": "array", "maxItems": 20, "items": { "type": "string" } },
+        "sinceSeconds": { "type": "integer", "minimum": 60, "maximum": 86400 }
+      }
+    },
+    "NotificationListResult": {
+      "type": "object",
+      "required": ["notifications"],
+      "properties": { "notifications": { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/Notification" } } }
+    },
+    "NotificationActionParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "idempotencyKey": { "type": "string", "minLength": 8, "maxLength": 128 },
+        "notificationKey": { "type": "string", "maxLength": 128 },
+        "actionIndex": { "type": "integer", "minimum": 0, "maximum": 4 }
+      },
+      "required": ["idempotencyKey", "notificationKey", "actionIndex"]
+    },
+    "NotificationReplyParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "idempotencyKey": { "type": "string", "minLength": 8, "maxLength": 128 },
+        "notificationKey": { "type": "string", "maxLength": 128 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 1000 }
+      },
+      "required": ["idempotencyKey", "notificationKey", "text"]
+    },
+
+    "FilesPushParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "idempotencyKey": { "type": "string", "minLength": 8, "maxLength": 128 },
+        "sourcePath": { "type": "string", "maxLength": 500 },
+        "remoteName": { "type": "string", "maxLength": 200, "pattern": "^[A-Za-z0-9._-]+$" }
+      },
+      "required": ["idempotencyKey", "sourcePath", "remoteName"]
+    },
+    "FilesPullParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "remoteName": { "type": "string", "maxLength": 200, "pattern": "^[A-Za-z0-9._-]+$" }
+      },
+      "required": ["remoteName"]
+    },
+    "FilesPullResult": {
+      "type": "object",
+      "required": ["localPath", "sizeBytes"],
+      "properties": { "localPath": { "type": "string" }, "sizeBytes": { "type": "integer", "minimum": 0 }, "sha256": { "type": "string" } }
+    },
+
+    "ClipboardResult": {
+      "type": "object",
+      "required": ["text"],
+      "properties": { "text": { "type": ["string", "null"], "maxLength": 4000 } }
+    },
+    "ClipboardSetParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "idempotencyKey": { "type": "string", "minLength": 8, "maxLength": 128 },
+        "text": { "type": "string", "maxLength": 4000 }
+      },
+      "required": ["idempotencyKey", "text"]
+    },
+
+    "Receipt": {
+      "type": "object",
+      "required": ["idempotencyKey", "recordedAt"],
+      "properties": {
+        "idempotencyKey": { "type": "string" },
+        "recordedAt": { "type": "string", "format": "date-time" },
+        "screenHashBefore": { "type": ["string", "null"] },
+        "screenHashAfter": { "type": ["string", "null"] },
+        "detail": { "type": "string", "maxLength": 300, "description": "비식별 요약만(입력 원문 금지)" }
+      }
+    },
+    "WriteResult": {
+      "type": "object",
+      "required": ["ok", "outcome", "receipt"],
+      "properties": {
+        "ok": { "type": "boolean" },
+        "outcome": { "type": "string", "enum": ["sent", "not_sent", "unknown"] },
+        "receipt": { "anyOf": [ { "$ref": "#/$defs/Receipt" }, { "type": "null" } ] },
+        "error": { "anyOf": [ { "$ref": "#/$defs/Error" }, { "type": "null" } ] }
+      },
+      "allOf": [
+        { "if": { "properties": { "outcome": { "const": "sent" } } }, "then": { "properties": { "ok": { "const": true }, "receipt": { "type": "object" } } } },
+        { "if": { "properties": { "outcome": { "const": "not_sent" } } }, "then": { "properties": { "ok": { "const": false } } } },
+        { "if": { "properties": { "outcome": { "const": "unknown" } } }, "then": { "properties": { "ok": { "const": false }, "receipt": { "type": "null" } } } }
+      ]
+    }
+  }
+}

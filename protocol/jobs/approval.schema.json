@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:tanbungpod:protocol:jobs:approval:v1",
+  "title": "tanbungpod approval record v1 (draft)",
+  "description": "승인 게이트 레코드. 결정은 PC 로컬 승인 UI에서만 일어나며 MCP 도구로는 결정할 수 없다. 승인 토큰은 1회용·짧은 만료·args_hash 결박.",
+  "schemaVersion": "1.0.0",
+  "status": "draft",
+  "$defs": {
+    "ApprovalStatus": { "type": "string", "enum": ["PENDING", "APPROVED", "DENIED", "EXPIRED"] },
+    "Approval": {
+      "type": "object",
+      "required": ["id", "jobId", "tenantId", "action", "target", "argsHash", "summary", "status", "createdAt", "expiresAt", "singleUse"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^apr_[a-z0-9]{8,32}$" },
+        "jobId": { "type": "string", "maxLength": 64 },
+        "tenantId": { "type": "string", "maxLength": 64 },
+        "sessionId": { "type": ["string", "null"], "maxLength": 64 },
+        "stepIndex": { "type": ["integer", "null"], "minimum": 0 },
+        "action": { "type": "string", "maxLength": 64, "description": "승인 대상 도구·동작 이름(예: device.reply_notification, web.act:submit)" },
+        "target": { "type": "string", "maxLength": 200, "description": "대상 요약(예: '공기계 알림 답장', '브라우저: example.com 폼 제출'). 인자 원문 금지" },
+        "argsHash": { "type": "string", "pattern": "^[a-f0-9]{64}$", "description": "HMAC-SHA256(데몬 비밀 솔트, canonical_json(args)). 승인 후 인자가 바뀌면 무효" },
+        "policyVersion": { "type": ["integer", "null"], "minimum": 1, "description": "승인 시점 정책 revision. 실행 시점과 다르면 APPROVAL_CONTEXT_MISMATCH" },
+        "recipeVersion": { "type": ["string", "null"], "maxLength": 32, "description": "승인 시점 레시피 버전. 바뀌면 승인 무효" },
+        "targetRef": { "type": ["string", "null"], "maxLength": 200, "description": "대상 참조(패키지명·도메인·계정 참조 이름). 비식별만" },
+        "summary": { "type": "string", "maxLength": 500, "description": "소유자가 승인 UI에서 읽는 사람용 요약. 비밀값·개인정보 금지" },
+        "risk": { "type": "string", "enum": ["normal", "sensitive"], "default": "normal", "description": "sensitive: 결제·발송·계정변경·삭제 등" },
+        "status": { "$ref": "#/$defs/ApprovalStatus" },
+        "decidedBy": { "type": ["string", "null"], "enum": ["owner_local_ui", null] },
+        "decidedAt": { "type": ["string", "null"], "format": "date-time" },
+        "tokenHash": { "type": ["string", "null"], "pattern": "^[a-f0-9]{64}$", "description": "1회용 승인 토큰의 SHA-256. 원문은 저장하지 않는다" },
+        "tokenUsedAt": { "type": ["string", "null"], "format": "date-time" },
+        "singleUse": { "const": true },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "expiresAt": { "type": "string", "format": "date-time", "description": "createdAt + ttl. 기본 300초, 최대 600초" }
+      }
+    },
+    "ApprovalDecisionRequest": {
+      "type": "object",
+      "description": "로컬 승인 UI → 데몬(루프백, 런치 비밀 토큰). MCP로는 노출하지 않는다.",
+      "required": ["approvalId", "decision"],
+      "additionalProperties": false,
+      "properties": {
+        "approvalId": { "type": "string" },
+        "decision": { "type": "string", "enum": ["approve", "deny"] },
+        "reason": { "type": "string", "maxLength": 200 }
+      }
+    }
+  },
+  "x-rules": [
+    "expiresAt가 지난 PENDING은 APPROVED로 바꿀 수 없다(EXPIRED).",
+    "승인 시 argsHash와 함께 tokenHash를 발급하고, 실행 직전 DB 트랜잭션으로 1회만 소비한다(tokenUsedAt). 이미 소비된 토큰은 APPROVAL_ALREADY_USED.",
+    "실행 직전에 argsHash·policyVersion·recipeVersion·tenantId·targetRef·화면 해시를 재검증한다. 하나라도 다르면 APPROVAL_CONTEXT_MISMATCH(또는 APPROVAL_HASH_MISMATCH / POLICY_VERSION_CHANGED)로 fail-closed, 승인 무효.",
+    "DENIED·EXPIRED는 job을 FAILED로 옮기고 error.code를 APPROVAL_DENIED/APPROVAL_EXPIRED로 남긴다.",
+    "approval.status로 PENDING 상태를 조회해도 결정할 수 없다. 승인 UI는 127.0.0.1 페이지 + 트레이에서만.",
+    "승인 대기 중에는 기기 lease를 잡지 않는다. 승인 후 실행 직전에 lease를 새로 획득한다.",
+    "allow_once는 tenant + recipe + action + target + job 단위의 단일 실행으로 정의한다."
+  ]
+}

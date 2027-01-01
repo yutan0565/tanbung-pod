@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:tanbungpod:protocol:jobs:audit:v1",
+  "title": "tanbungpod audit record v1 (draft)",
+  "description": "append-only JSONL 감사 레코드 + 해시 체인. 인자 원문·입력 텍스트·화면 원문은 저장하지 않는다.",
+  "schemaVersion": "1.0.0",
+  "status": "draft",
+  "$defs": {
+    "AuditRecord": {
+      "type": "object",
+      "required": ["seq", "ts", "tenantId", "tool", "argsHash", "outcome", "prevHash", "hash"],
+      "additionalProperties": false,
+      "properties": {
+        "seq": { "type": "integer", "minimum": 1, "description": "전역 단조 증가 번호(1부터). 구멍이 있으면 변조·손상 신호" },
+        "ts": { "type": "string", "format": "date-time" },
+        "tenantId": { "type": "string", "maxLength": 64 },
+        "sessionId": { "type": ["string", "null"], "maxLength": 64 },
+        "jobId": { "type": ["string", "null"], "maxLength": 64 },
+        "tool": { "type": "string", "maxLength": 64 },
+        "argsHash": { "type": "string", "pattern": "^[a-f0-9]{64}$", "description": "HMAC-SHA256(데몬 비밀 솔트, canonical_json(args)). 저엔트로피 인자(전화번호·짧은 답장·URL)의 사전공격 방지" },
+        "approvalId": { "type": ["string", "null"], "maxLength": 64 },
+        "outcome": { "type": "string", "enum": ["sent", "not_sent", "unknown", "read", "denied", "error"] },
+        "durationMs": { "type": ["integer", "null"], "minimum": 0 },
+        "screenRef": { "type": ["string", "null"], "maxLength": 200, "description": "캡처 참조(기본 7일 TTL) 또는 null. 원문 이미지 경로 금지" },
+        "prevHash": { "type": "string", "pattern": "^[a-f0-9]{64}$", "description": "직전 레코드의 hash. seq=1은 64개의 '0'" },
+        "hash": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+      }
+    }
+  },
+  "x-hash-chain": {
+    "algorithm": "sha256",
+    "input": "prevHash + '\\n' + canonical_json(record without 'hash')",
+    "canonicalJson": "키 이름 유니코드 코드포인트 순 정렬, 구분자 ',' ':' (공백 없음), UTF-8, ensure_ascii=false",
+    "genesisPrevHash": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "x-rules": [
+    "파일은 append-only이며 회전(rotate) 시에도 체인이 이어진다(이전 파일 마지막 hash를 새 파일 첫 prevHash로).",
+    "레코드의 인자 원문·입력 텍스트·화면 텍스트는 담지 않는다(해시·참조만).",
+    "audit.query는 요청한 테넌트의 레코드만 반환한다(다른 테넌트 것의 존재도 노출하지 않음).",
+    "audit.verify(읽기 전용)는 seq 연속성·prevHash 연결·hash 재계산으로 변조를 탐지한다.",
+    "fail-closed: 쓰기 작업은 레코드와 체인 연결을 append·flush한 뒤에만 실행한다. 기록 실패 시 AUDIT_WRITE_FAILED로 거부하고 실행하지 않는다.",
+    "해시 체인의 외부 앵커(별도 백업·보호 저장소)에 마지막 seq/hash를 주기적으로 기록한다.",
+    "감사 파일은 데몬 외 수정 권한을 최소화한다(ACL·별도 권한). 화면 해시·캡처 참조도 외부에는 최소만 노출한다."
+  ]
+}

@@ -1,0 +1,15 @@
+# .public-safety-deny.txt 예시 — 복사해서 .public-safety-deny.txt 로 쓰세요(이 파일은 gitignore 되고 커밋되지 않습니다).
+# 여기에는 "공개 레포에 절대 나오면 안 되는 실제 값"만 적습니다. 형식: <찾을 문자열> | <설명>
+# 대소문자 구분 없음. 한 줄에 하나.
+#
+# <FULL_NAME> | 실명(한글)
+# <FULL_NAME_ROMAN> | 실명(로마자)
+# <NICKNAME> | 별칭/애칭
+# <GITHUB_HANDLE> | 개인 GitHub 핸들(리포 소유자명 자체는 공개지만 문서 본문에는 쓰지 않음)
+# <GMAIL_ADDRESS> | 개인 Gmail 주소
+# <PHONE_MOBILE> | 휴대폰 번호(숫자만/하이픈 모두)
+# <HOME_AREA> | 거주 지역·동 이름
+# <COMPANY_NAME> | 직장명
+# <FAMILY_NAME> | 가족 이름
+# <BOOKING_CODE> | 항공·숙박·예약 확인 코드
+# <ORDER_NUMBER> | 실제 주문 번호

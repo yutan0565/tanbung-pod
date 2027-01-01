@@ -1,0 +1,23 @@
+{
+  "id": "job_7d1c0f2a",
+  "tenantId": "antigravity-cli",
+  "sessionId": "ses_a1b2c3d4",
+  "recipe": "example-send-notification-reply",
+  "recipeVersion": "0.1.0",
+  "paramsHash": "5f2d0c1a9e4b7f3c8a6d1e0b2c4f6a8b0d2e4f6a8b0c2d4e6f8a0b2c4d6e8f00",
+  "state": "WAITING_APPROVAL",
+  "stateReason": "step 'send_reply' requires owner approval (policy: example-messenger.send_message = approve)",
+  "idempotencyKey": "sub_2f9c41ab77d0e5a3",
+  "attempts": 0,
+  "maxAttempts": 3,
+  "checkpoint": { "stepIndex": 2, "stepId": "send_reply", "stateRef": null, "updatedAt": "2027-01-02T00:10:05+09:00" },
+  "pendingApprovalId": "apr_7c2e91a0",
+  "ok": null,
+  "outcome": null,
+  "result": null,
+  "error": null,
+  "nextAttemptAt": null,
+  "expiresAt": "2027-01-02T00:15:05+09:00",
+  "createdAt": "2027-01-02T00:10:00+09:00",
+  "updatedAt": "2027-01-02T00:10:05+09:00"
+}

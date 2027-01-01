@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# tanbungpod pre-push 훅 — 추적 중인 전체 파일 + 전체 커밋 히스토리를 검사한다.
+# 설치: bash scripts/install-git-hooks.sh  (git config core.hooksPath .githooks)
+set -euo pipefail
+ROOT="$(git rev-parse --show-toplevel)"
+python3 "$ROOT/scripts/check-public-safety.py" --all    || { echo "pre-push: 추적 파일 점검 실패 — 푸시를 막았습니다."; exit 1; }
+python3 "$ROOT/scripts/check-public-safety.py" --history || { echo "pre-push: 커밋 히스토리 점검 실패 — 푸시를 막았습니다."; exit 1; }

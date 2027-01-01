@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:tanbungpod:protocol:jobs:tenant:v1",
+  "title": "tanbungpod tenant & session v1 (draft)",
+  "description": "MCP 클라이언트 등록 단위(테넌트)와 연결 세션, 토큰(해시만 저장). 스코프는 policy 파일의 tenants 항목과 일치해야 한다.",
+  "schemaVersion": "1.0.0",
+  "status": "draft",
+  "$defs": {
+    "Scope": {
+      "type": "string",
+      "pattern": "^(read|job:write|device:lease|device:read|device:act|web:read|web:act|audit:read|recipe:[a-z0-9][a-z0-9._-]*)$"
+    },
+    "Tenant": {
+      "type": "object",
+      "required": ["id", "name", "hostApp", "scopes", "createdAt", "revokedAt"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-z0-9][a-z0-9._-]*$", "description": "예: antigravity-cli, codex, claude, gemini, local-cli" },
+        "name": { "type": "string", "maxLength": 80 },
+        "hostApp": { "type": "string", "maxLength": 80 },
+        "scopes": { "type": "array", "items": { "$ref": "#/$defs/Scope" }, "uniqueItems": true },
+        "enabledTools": { "type": ["array", "null"], "items": { "type": "string", "maxLength": 64 }, "description": "선택: 이 목록의 도구만 노출(호스트 설정 보조, 보안 경계는 아님)" },
+        "disabledTools": { "type": ["array", "null"], "items": { "type": "string", "maxLength": 64 } },
+        "deniedServices": { "type": "array", "items": { "type": "string", "maxLength": 64 }, "uniqueItems": true, "description": "선택: 이 테넌트가 어떤 서비스도 쓰지 못하게 막을 서비스 이름 목록(예: 회사 테넌트의 금융·인증·개인 메일)" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "revokedAt": { "type": ["string", "null"], "format": "date-time" }
+      }
+    },
+    "Session": {
+      "type": "object",
+      "required": ["id", "tenantId", "hostApp", "startedAt", "lastSeenAt"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^ses_[a-z0-9]{8,32}$" },
+        "tenantId": { "type": "string", "maxLength": 64 },
+        "hostApp": { "type": "string", "maxLength": 80 },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "lastSeenAt": { "type": "string", "format": "date-time" },
+        "endedAt": { "type": ["string", "null"], "format": "date-time" }
+      }
+    },
+    "TenantToken": {
+      "type": "object",
+      "description": "원문 토큰은 발급 시 1회만 표시하고 저장하지 않는다. 저장은 SHA-256 해시뿐.",
+      "required": ["tenantId", "tokenHash", "createdAt", "revokedAt"],
+      "additionalProperties": false,
+      "properties": {
+        "tenantId": { "type": "string", "maxLength": 64 },
+        "tokenHash": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "lastUsedAt": { "type": ["string", "null"], "format": "date-time" },
+        "revokedAt": { "type": ["string", "null"], "format": "date-time" }
+      }
+    }
+  },
+  "x-rules": [
+    "테넌트 id·스코프는 인증된 세션에서 서버가 결정한다. 요청이 보낸 tenant_id를 신뢰하지 않는다.",
+    "테넌트 id는 1개 이상의 스코프를 가져야 하며, 요청마다 도구가 요구하는 스코프를 검사한다(기본 거부). 레시피는 테넌트 스코프 ∩ 레시피 requiresScopes로만 실행한다.",
+    "테넌트 등록·스코프 확대·토큰 발급은 승인이 필요한 행위다(소유자가 로컬에서 실행).",
+    "Revoke All은 모든 토큰·세션에 revokedAt을 찍고 즉시 거부한다.",
+    "v0 테넌트 예: antigravity-cli(개인 홈, 로컬 stdio). 회사 태블릿은 antigravity-cli-corp로 따로 두고 read·web:read만 준다. 다른 호스트는 나중에 같은 방식으로 등록."
+  ]
+}

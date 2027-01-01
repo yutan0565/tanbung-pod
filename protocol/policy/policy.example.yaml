@@ -1,0 +1,150 @@
+# tanbungpod 정책 예시 (익명 · 예시 값)
+# 실제 개인 정책은 레포 밖: %LOCALAPPDATA%\tanbungpod\policy\policy.yaml
+# 이 파일은 protocol/policy/policy.schema.json 으로 검증된다.
+# 불변식: ① 기본 거부 ② 금융 앱·본인 인증은 에이전트가 읽거나 조작하지 않는다(인증은 소유자가 메인폰에서 직접)
+#         ③ 회사 세션(테넌트)에는 업무 범위만 — 금융·인증·개인 메일 등은 목록에도 뜨지 않고 기본 거부.
+apiVersion: tanbungpod.policy/v1
+revision: 1
+
+defaults:
+  decision: deny          # 규칙이 없는 동작은 거부(기본 거부)
+  maxRetries: 3
+  approvalTtlSeconds: 300
+  retryBackoffSeconds: [2, 8, 30]
+
+services:
+  # 예시 1: 웹 메일 — 읽기는 허용, 발송은 매 건 승인, 결제는 거부
+  example-mail:
+    domains: [mail.example.com]
+    actions:
+      login:     { decision: human_only }
+      read:      { decision: allow }
+      send_mail: { decision: approve }
+      pay:       { decision: deny }
+    onBlock: human_handoff
+
+  # 예시 2: 메신저 알림 — 알림 읽기·요약 허용, 발송은 승인
+  example-messenger:
+    actions:
+      read_notifications: { decision: allow }
+      send_message:       { decision: approve, maxPerHour: 5 }
+
+  # 예시 3: 금융 앱(토스·뱅킹·카드) — 모든 도구 차단. 사람만(메인폰에서 직접)
+  example-finance:
+    appGuard: { mode: block_all_tools, note: "금융 앱: 조회·입력·인증 모두 사람이 직접. 에이전트가 읽지 않는다" }
+    actions:
+      login: { decision: human_only }
+      read:  { decision: deny }
+      pay:   { decision: deny }
+
+  # 예시 4: 본인 인증(간편인증·정부24 인증·OTP) — 사람 전용
+  example-identity:
+    actions:
+      authenticate: { decision: human_only }
+    onBlock: human_handoff
+
+  # 예시 5: 중고거래/쇼핑 — 읽기 허용, 차단되면 반복 시도 없이 보고
+  example-market:
+    actions:
+      read:       { decision: allow }
+      offer_send: { decision: approve }
+    onBlock: stop_report_no_retry
+
+  # 예시 6: 공공 포털 — 대기열 대기 허용, 제출·인증은 승인/사람
+  example-portal:
+    actions:
+      queue_wait:   { decision: allow }
+      authenticate: { decision: human_only }
+      submit:       { decision: approve }
+    onBlock: human_handoff
+
+protectedApps:
+  - package: com.example.bank
+    label: "예시 은행 앱"
+    mode: block_all_tools
+  - package: com.example.finance
+    label: "예시 간편송금 앱"
+    mode: block_all_tools
+  - package: com.example.authenticator
+    label: "예시 인증 앱"
+    mode: human_only
+
+tenants:
+  # v0 유일 호스트 (집 PC · 로컬 stdio · 개인 홈)
+  antigravity-cli:
+    scopes: [read, job:write, device:lease, device:read, web:read]
+    enabledTools:
+      - tanbungpod.status
+      - tanbungpod.job_submit
+      - tanbungpod.job_status
+      - tanbungpod.job_cancel
+      - tanbungpod.job_list
+      - tanbungpod.job_result
+      - tanbungpod.pause_status
+      - policy.status
+      - approval.status
+      - approval.list
+      - worker.status
+      - lease.status
+      - device.read_screen
+      - device.screenshot
+      - device.apps
+      - device.notifications
+      - device.wait
+      - web.open
+      - web.snapshot
+      - web.close
+      - recipe.list
+      - recipe.describe
+      - recipe.run
+    disabledTools:          # 쓰기·감사 도구는 소유자가 스코프를 열기 전까지 목록에서 숨김
+      - device.tap
+      - device.swipe
+      - device.type
+      - device.key
+      - device.back
+      - device.open_app
+      - device.reply_notification
+      - web.act
+      - audit.query
+      - audit.verify
+    maxCallsPerHour: 120
+
+  # 회사 태블릿(사내 네트워크) 세션 — 업무 범위만. 개인 민감 영역은 목록에도 없음.
+  antigravity-cli-corp:
+    scopes: [read, web:read]           # device:* · web:act · audit:read 없음
+    enabledTools:
+      - tanbungpod.status
+      - tanbungpod.job_status
+      - tanbungpod.job_list
+      - tanbungpod.job_cancel
+      - tanbungpod.pause_status
+      - web.open
+      - web.snapshot
+      - web.close
+      - recipe.list
+    deniedServices: [example-mail, example-messenger, example-finance, example-identity, example-market]
+    maxCallsPerHour: 60
+    note: "회사 세션: 회사 업무·일반 조회·코딩 보조만. 금융·인증·개인 메일은 도구 목록에 뜨지 않고 기본 거부"
+
+  # 예시: 나중에 붙일 다른 로컬 호스트
+  example-other-cli:
+    scopes: [read]
+    note: "읽기 전용 예시"
+
+domains:
+  allow:
+    - example.com
+    - mail.example.com
+  deny:
+    - blocked.example.net
+    - mail.example.com          # 회사 테넌트는 deniedServices로도 막히지만 도메인으로도 이중 차단
+
+rateLimits:
+  maxCallsPerHourGlobal: 300
+  maxWebNavigationsPerHour: 60
+  maxDeviceActionsPerHour: 60
+
+audit:
+  screenCaptureTtlDays: 7
+  storeArgs: false

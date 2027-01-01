@@ -1,0 +1,35 @@
+{
+  "$comment": "감사 해시 체인 예시(익명 fixture). hash = sha256(prevHash + '\\n' + canonical_json(record without hash)). canonical_json: 키 정렬, 구분자 ',' ':', 공백 없음, UTF-8, ensure_ascii=false.",
+  "records": [
+    {
+      "seq": 1,
+      "ts": "2027-01-02T00:10:01+09:00",
+      "tenantId": "antigravity-cli",
+      "sessionId": "ses_a1b2c3d4",
+      "jobId": "job_7d1c0f2a",
+      "tool": "device.notifications",
+      "argsHash": "2cec5b818872d7affe28eb362698af71cf554d1037d22fae6f1b6c0331f31c4d",
+      "approvalId": null,
+      "outcome": "read",
+      "durationMs": 412,
+      "screenRef": null,
+      "prevHash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "hash": "1ff826640cea32823d8005460843dc2fdde152e5c3b3104f9ccdc7397abcc47a"
+    },
+    {
+      "seq": 2,
+      "ts": "2027-01-02T00:10:05+09:00",
+      "tenantId": "antigravity-cli",
+      "sessionId": "ses_a1b2c3d4",
+      "jobId": "job_7d1c0f2a",
+      "tool": "device.reply_notification",
+      "argsHash": "c80cd84accdce66aea19747c910ce47dbc7b7549f055405e61680db26af1604d",
+      "approvalId": "apr_7c2e91a0",
+      "outcome": "not_sent",
+      "durationMs": 9,
+      "screenRef": null,
+      "prevHash": "1ff826640cea32823d8005460843dc2fdde152e5c3b3104f9ccdc7397abcc47a",
+      "hash": "ae9c0af5890c3ad10c5aaee7a37e86268ba30f5626fb23ae12653d3c914f4050"
+    }
+  ]
+}

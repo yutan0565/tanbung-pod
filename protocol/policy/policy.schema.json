@@ -1,0 +1,139 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:tanbungpod:protocol:policy:v1",
+  "title": "tanbungpod policy v1 (draft)",
+  "description": "정책 YAML의 JSON Schema. 실제 개인 정책 값은 레포 밖(%LOCALAPPDATA%\\tanbungpod\\policy\\policy.yaml)에 두고, 레포에는 이 스키마와 익명 예시만 둔다. 기본은 거부(deny by default)다.",
+  "schemaVersion": "1.0.0",
+  "status": "draft",
+  "type": "object",
+  "required": ["apiVersion", "defaults", "tenants"],
+  "additionalProperties": false,
+  "$defs": {
+    "Decision": {
+      "type": "string",
+      "enum": ["allow", "approve", "deny", "human_only", "human_handoff", "allow_once"],
+      "description": "allow=허용, approve=매 건 소유자 승인 후 실행, deny=차단, human_only=자동화 전면 금지(사람만), human_handoff=사람 인계 뷰어로 넘김, allow_once=1회성 허용 후 재승인"
+    },
+    "Scope": {
+      "type": "string",
+      "pattern": "^(read|device:read|device:act|web:read|web:act|audit:read|recipe:[a-z0-9][a-z0-9._-]*)$"
+    },
+    "ActionRule": {
+      "type": "object",
+      "required": ["decision"],
+      "additionalProperties": false,
+      "properties": {
+        "decision": { "$ref": "#/$defs/Decision" },
+        "note": { "type": "string", "maxLength": 300 },
+        "maxPerHour": { "type": "integer", "minimum": 1, "maximum": 1000 },
+        "requiresScopes": { "type": "array", "items": { "$ref": "#/$defs/Scope" }, "uniqueItems": true }
+      }
+    },
+    "ServiceRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "actions": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/ActionRule" },
+          "maxProperties": 100,
+          "description": "동작 이름(login, read, send_mail, pay, submit, post …)별 결정"
+        },
+        "appGuard": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mode": { "type": "string", "enum": ["block_all_tools", "human_only", "read_only"] },
+            "note": { "type": "string", "maxLength": 300 }
+          },
+          "required": ["mode"]
+        },
+        "onBlock": { "type": "string", "enum": ["stop_report_no_retry", "human_handoff"], "description": "사이트 차단·캡차를 만났을 때의 정책" },
+        "domains": { "type": "array", "items": { "type": "string", "maxLength": 253 }, "maxItems": 100, "description": "이 서비스에 허용된 도메인(선택)" },
+        "maxAttemptsPerDay": { "type": "integer", "minimum": 1, "maximum": 1000 }
+      }
+    },
+    "ProtectedApp": {
+      "type": "object",
+      "required": ["package", "mode"],
+      "additionalProperties": false,
+      "properties": {
+        "package": { "type": "string", "maxLength": 200 },
+        "label": { "type": "string", "maxLength": 80 },
+        "mode": { "type": "string", "enum": ["block_all_tools", "human_only", "read_only"] },
+        "note": { "type": "string", "maxLength": 300 }
+      }
+    },
+    "TenantPolicy": {
+      "type": "object",
+      "required": ["scopes"],
+      "additionalProperties": false,
+      "properties": {
+        "scopes": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/Scope" }, "uniqueItems": true },
+        "enabledTools": { "type": "array", "items": { "type": "string", "maxLength": 64 }, "maxItems": 100, "description": "선택: 노출할 도구 화이트리스트(호스트 설정 보조. 보안 경계는 데몬의 스코프 검사)" },
+        "disabledTools": { "type": "array", "items": { "type": "string", "maxLength": 64 }, "maxItems": 100 },
+        "deniedServices": { "type": "array", "items": { "type": "string", "maxLength": 64 }, "uniqueItems": true, "maxItems": 100, "description": "이 테넌트에서 전면 차단할 서비스 이름 목록(예: 회사 태넌트의 금융·인증·개인 메일). 해당 서비스 관련 도구·레시피는 목록에도 뜨지 않고 기본 거부" },
+        "maxCallsPerHour": { "type": "integer", "minimum": 1, "maximum": 10000 },
+        "note": { "type": "string", "maxLength": 300 }
+      }
+    },
+    "Defaults": {
+      "type": "object",
+      "required": ["decision"],
+      "additionalProperties": false,
+      "properties": {
+        "decision": { "type": "string", "enum": ["deny", "approve"], "description": "규칙이 없는 동작의 기본값. deny(기본 거부)를 권장" },
+        "maxRetries": { "type": "integer", "minimum": 0, "maximum": 10, "default": 3 },
+        "approvalTtlSeconds": { "type": "integer", "minimum": 30, "maximum": 600, "default": 300 },
+        "retryBackoffSeconds": { "type": "array", "items": { "type": "integer", "minimum": 1, "maximum": 3600 }, "default": [2, 8, 30], "maxItems": 6 }
+      }
+    }
+  },
+  "properties": {
+    "apiVersion": { "const": "tanbungpod.policy/v1" },
+    "revision": { "type": "integer", "minimum": 1, "description": "정책 파일 변경 시마다 증가. 감사 로그에 정책 리비전을 남긴다" },
+    "defaults": { "$ref": "#/$defs/Defaults" },
+    "services": { "type": "object", "maxProperties": 100, "additionalProperties": { "$ref": "#/$defs/ServiceRule" } },
+    "protectedApps": { "type": "array", "maxItems": 100, "items": { "$ref": "#/$defs/ProtectedApp" } },
+    "tenants": { "type": "object", "minProperties": 1, "maxProperties": 50, "additionalProperties": { "$ref": "#/$defs/TenantPolicy" } },
+    "domains": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "allow": { "type": "array", "items": { "type": "string", "maxLength": 253 }, "maxItems": 200 },
+        "deny": { "type": "array", "items": { "type": "string", "maxLength": 253 }, "maxItems": 200 }
+      }
+    },
+    "rateLimits": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxCallsPerHourGlobal": { "type": "integer", "minimum": 1, "maximum": 100000 },
+        "maxWebNavigationsPerHour": { "type": "integer", "minimum": 1, "maximum": 100000 },
+        "maxDeviceActionsPerHour": { "type": "integer", "minimum": 1, "maximum": 100000 }
+      }
+    },
+    "audit": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "screenCaptureTtlDays": { "type": "integer", "minimum": 0, "maximum": 30, "default": 7 },
+        "storeArgs": { "const": false, "description": "v1에서는 인자 원문 저장 불가(항상 false)" }
+      }
+    }
+  },
+  "x-evaluation-order": [
+    "1) Pause(킬 스위치) 확인 → SERVER_PAUSED",
+    "2) 테넌트 존재·revoked·인증 세션 확인 → TENANT_REVOKED / AUTH_FAILED",
+    "3) rateLimits·테넌트 maxCallsPerHour·maxPerHour 확인 → RATE_LIMITED (큐·로그 부하를 만들기 전에 거절)",
+    "4) 도구 스코프 검사(테넌트 scopes) → SCOPE_REQUIRED",
+    "5) 테넌트 deniedServices → POLICY_DENIED (회사 테넌트의 금융·인증·개인 메일 등)",
+    "6) protectedApps·서비스 appGuard → POLICY_DENIED / HUMAN_HANDOFF (금융·본인 인증은 항상 최우선 차단)",
+    "7) 서비스 actions[동작] 규칙 → allow / approve(PENDING_APPROVAL) / deny / human_only / human_handoff / allow_once",
+    "8) 규칙 없음 → defaults.decision (기본 deny)",
+    "9) 레시피는 테넌트 스코프 ∩ 레시피 requiresScopes 재검증(단계별)",
+    "10) 승인 대상이면 승인 게이트(1회용 토큰·args_hash·policy_version·recipe_version·target·화면 해시 결박) 후 실행",
+    "승인 대기 중에는 기기 lease를 잡지 않고, 실행 직전에 새 lease(새 epoch)를 획득한다.",
+    "실제 결정은 AI 호스트의 판단이 아니라 이 코드가 내린다(P1)."
+  ]
+}

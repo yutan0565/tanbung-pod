@@ -1,0 +1,17 @@
+{
+  "request_status": "accepted",
+  "ok": true,
+  "outcome": "not_sent",
+  "code": "PENDING_APPROVAL",
+  "job_id": "job_7d1c0f2a",
+  "job_state": "WAITING_APPROVAL",
+  "approval_id": "apr_7c2e91a0",
+  "hint": "owner approval required in the PC local approval UI; poll approval.status",
+  "request_retryable": false,
+  "job_retryable": false,
+  "retry_policy": "none",
+  "data": {
+    "tool": "device.reply_notification",
+    "expires_in_seconds": 300
+  }
+}

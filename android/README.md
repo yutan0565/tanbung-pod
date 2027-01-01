@@ -2,6 +2,14 @@
 
 USB에 상시 연결한 초기화 **공기계 Android** 쪽 부분입니다. **구현 전** — 아직 코드는 없습니다.
 
+## 현재 상태 (2027-01-02)
+
+- 있는 것: 프로토콜 계약 초안 v1([`../protocol/device-bridge/v1/`](../protocol/device-bridge/v1/methods.json)) — 이 폴더의 브리지·APK가 구현할 계약.
+- 없는 것: 코드(`bridge/`, `agent-app/` 미구현).
+- **v0 범위**: 공기계 USB 직결 ADB + `uiautomator2` + `scrcpy`만(APK 없이). 오래된 `lease_epoch` 명령은 `LEASE_STALE`로 거절.
+- **주 핸드폰 무선 제어는 v1 이후 권장**: 무선 ADB(`adb tcpip`)는 기본 비활성, 켤 때만 tailnet 내부에서만 허용·사용 후 즉시 끔. 또는 폰에서 시작하는 동반 앱 경로·사람 인계. 금융 앱·본인 인증은 항상 차단.
+- 세팅 체크리스트: [`../docs/ops/device-setup.md`](../docs/ops/device-setup.md)
+
 ## 맡을 역할
 
 실제 단말에서 앱 실행, 화면 상태 읽기, 입력, 알림 조회, 파일 전송을 합니다. **로직·정책·비밀값은 두지 않습니다.** PC 데몬이 제어하는 실행 장치(워커)입니다.

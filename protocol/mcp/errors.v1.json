@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:tanbungpod:protocol:mcp:errors:v1",
+  "title": "tanbungpod MCP errors v1 (draft)",
+  "description": "MCP 계층(호스트 ↔ 게이트웨이) 오류 코드와 전송 규칙. 도구 실행 결과 자체의 실패는 도구 결과 봉투(ok=false, code)로, 프로토콜 수준 실패는 JSON-RPC error로 돌려준다.",
+  "schemaVersion": "1.0.0",
+  "status": "draft",
+  "transport": {
+    "stdio": "프레임은 MCP JSON-RPC 2.0을 따른다. 프로토콜 오류는 error.code(정수) + error.data.code(문자열)로 내려간다.",
+    "http": "Streamable HTTP(후속 v0 범위 밖)에서도 같은 error.data.code를 사용한다. Paused 상태는 HTTP 503 + code=SERVER_PAUSED."
+  },
+  "envelope": {
+    "toolErrorShape": {
+      "ok": false,
+      "code": "PENDING_APPROVAL",
+      "outcome": "not_sent",
+      "job_id": null,
+      "approval_id": null,
+      "hint": "owner must approve in the PC local approval UI",
+      "retryable": false
+    },
+    "jsonRpcErrorShape": {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "error": {
+        "code": -32010,
+        "message": "tanbungpod: SERVER_PAUSED",
+        "data": { "code": "SERVER_PAUSED", "retryable": true, "hint": "hub is paused by owner (kill switch)" }
+      }
+    }
+  },
+  "categories": {
+    "policy": "정책 엔진·테넌트 스코프·승인 게이트가 거부한 경우 (실행 안 됨)",
+    "state": "허브·기기·세션 상태 문제 (일시적일 수 있음)",
+    "input": "요청 인자·스키마 오류 (같은 인자로 재시도 무의미)",
+    "outcome": "쓰기 동작의 결과가 불확실한 경우 — 자동 재시도 금지",
+    "protocol": "버전·도구 이름 불일치"
+  },
+  "codes": [
+    { "code": "TENANT_REVOKED", "category": "policy", "jsonrpc": -32001, "retryable": false, "http": 401, "meaning": "테넌트 등록이 해지(Revoke)됐다. 모든 호출 거부.", "agentAction": "중단하고 소유자에게 알린다." },
+    { "code": "SCOPE_REQUIRED", "category": "policy", "jsonrpc": -32002, "retryable": false, "http": 403, "meaning": "테넌트에 이 도구의 스코프가 없다.", "agentAction": "재시도하지 않고, 필요한 스코프와 이유를 보고한다." },
+    { "code": "POLICY_DENIED", "category": "policy", "jsonrpc": -32003, "retryable": false, "http": 403, "meaning": "정책이 이 동작을 기본 거부했다(예: 보호 앱, 결제, 잠금 해제).", "agentAction": "다른 도구로 우회하지 않는다. 사람 인계 또는 중단 보고." },
+    { "code": "PENDING_APPROVAL", "category": "policy", "jsonrpc": -32004, "retryable": false, "http": 202, "meaning": "실행 전 소유자 승인이 필요해 멈췄다. 결과 outcome=not_sent, approval_id 반환.", "agentAction": "같은 요청을 다시 보내지 않는다. approval.status로 상태만 조회하거나 소유자에게 승인을 안내한다." },
+    { "code": "APPROVAL_DENIED", "category": "policy", "jsonrpc": -32005, "retryable": false, "http": 403, "meaning": "소유자가 승인 UI에서 거절했다.", "agentAction": "재시도 금지. 이유를 확인하거나 중단." },
+    { "code": "APPROVAL_EXPIRED", "category": "policy", "jsonrpc": -32006, "retryable": false, "http": 410, "meaning": "승인 토큰이 만료됐다(기본 5분·1회용).", "agentAction": "새 승인을 받아야 하면 작업을 새 idempotency_key로 다시 제출." },
+    { "code": "SERVER_PAUSED", "category": "state", "jsonrpc": -32010, "retryable": true, "http": 503, "meaning": "소유자가 킬 스위치 Pause를 켰다(모든 도구 거부, 재부팅 후에도 유지).", "agentAction": "모든 도구 호출을 멈추고 소유자에게 알린다. 자동 재시도 금지." },
+    { "code": "DEVICE_OFFLINE", "category": "state", "jsonrpc": -32011, "retryable": true, "http": 503, "meaning": "공기계가 USB에서 분리됐거나 ADB 연결이 끊겼다.", "agentAction": "짧게 1~2회만 상태 확인 후, 계속되면 소유자에게 보고." },
+    { "code": "DEVICE_LOCKED", "category": "state", "jsonrpc": -32012, "retryable": false, "http": 423, "meaning": "공기계 화면이 잠겨 있다. 잠금 해제·PIN 입력은 정책상 자동 차단.", "agentAction": "소유자에게 사람 인계를 요청한다." },
+    { "code": "DEVICE_BUSY", "category": "state", "jsonrpc": -32013, "retryable": true, "http": 409, "meaning": "다른 작업이 화면 lease를 쥐고 있다.", "agentAction": "lease가 풀린 뒤 한 번만 다시 시도. 반복 폴링 금지." },
+    { "code": "APP_GUARDED", "category": "policy", "jsonrpc": -32014, "retryable": false, "http": 403, "meaning": "protected_apps로 지정된 앱(금융 등)은 도구가 차단됐다.", "agentAction": "우회 시도 금지. 소유자에게 사람 인계를 안내." },
+    { "code": "HUMAN_HANDOFF_REQUIRED", "category": "state", "jsonrpc": -32015, "retryable": false, "http": 409, "meaning": "캡차·Cloudflare 챌린지·2차 인증·보안 키보드 등 사람이 필요한 순간이다.", "agentAction": "우회하지 않는다. 소유자에게 인계 화면을 안내하고, 인계 완료 후 같은 세션으로 한 번 이어 간다." },
+    { "code": "SCREEN_CAPTURE_BLOCKED", "category": "state", "jsonrpc": -32016, "retryable": false, "http": 409, "meaning": "FLAG_SECURE 등으로 공기계 화면 캡처가 차단됐다.", "agentAction": "사람 인계로 전환." },
+    { "code": "INPUT_BLOCKED", "category": "policy", "jsonrpc": -32017, "retryable": false, "http": 403, "meaning": "비밀번호·PIN·OTP 입력란 등 자동 입력이 금지된 필드다.", "agentAction": "중단하고 사람 인계." },
+    { "code": "RATE_LIMITED", "category": "state", "jsonrpc": -32018, "retryable": true, "http": 429, "meaning": "사이트/기기 보호를 위해 시도 횟수를 제한했다(반복 시도 금지 정책).", "agentAction": "재시도하지 말고 중단 보고." },
+    { "code": "BLOCKED_BY_SITE", "category": "state", "jsonrpc": -32019, "retryable": false, "http": 409, "meaning": "사이트가 접속·자동화를 차단했다(예: 봇 차단).", "agentAction": "우회·재시도 금지. 소유자에게 보고." },
+    { "code": "NOT_FOUND", "category": "input", "jsonrpc": -32020, "retryable": false, "http": 404, "meaning": "job_id·approval_id·page_id가 없거나 다른 테넌트 소유다.", "agentAction": "인자를 확인한다." },
+    { "code": "INVALID_ARGS", "category": "input", "jsonrpc": -32602, "retryable": false, "http": 400, "meaning": "도구 inputSchema 검증 실패.", "agentAction": "스키마를 보고 인자를 고친다." },
+    { "code": "OUTCOME_UNKNOWN", "category": "outcome", "jsonrpc": -32021, "retryable": false, "http": 200, "meaning": "쓰기 동작의 응답이 유실돼 결과를 모른다(outcome=unknown). 실행됐을 수도 있다.", "agentAction": "재실행 금지. 소유자에게 확인을 요청한다." },
+    { "code": "IDEMPOTENCY_CONFLICT", "category": "input", "jsonrpc": -32022, "retryable": false, "http": 409, "meaning": "같은 idempotency_key가 다른 인자(args_hash 불일치)로 재사용됐다.", "agentAction": "새 키로 새 작업을 제출할지 판단한다." },
+    { "code": "VERSION_MISMATCH", "category": "protocol", "jsonrpc": -32030, "retryable": false, "http": 426, "meaning": "호스트가 쓰는 스키마 버전과 게이트웨이 버전이 맞지 않는다.", "agentAction": "protocol/mcp의 최신 v1 문서를 확인한다." },
+    { "code": "UNKNOWN_TOOL", "category": "protocol", "jsonrpc": -32601, "retryable": false, "http": 404, "meaning": "정의되지 않은 도구 이름.", "agentAction": "tools.v1.json의 도구 이름만 사용한다." },
+    { "code": "INTERNAL", "category": "state", "jsonrpc": -32099, "retryable": true, "http": 500, "meaning": "데몬 내부 오류. 부작용 없는 읽기 도구에만 1회 재시도 허용.", "agentAction": "쓰기 도구였다면 재실행 전 job_status로 상태를 확인한다." },
+
+    { "code": "LEASE_EXPIRED", "category": "state", "jsonrpc": -32023, "retryable": true, "http": 409, "meaning": "기기 lease가 없거나 만료됐다(승인 대기 중에는 lease를 잡지 않으므로 실행 직전에 재획득한다).", "agentAction": "작업 재개 시 데몬이 자동 재획득. 반복되면 중단 보고." },
+    { "code": "LEASE_STALE", "category": "state", "jsonrpc": -32024, "retryable": false, "http": 409, "meaning": "오래된 lease_epoch(이전 holder)의 명령이다. 실행하지 않았다.", "agentAction": "재시도하지 않는다. 새 lease를 받은 주체만 실행한다." },
+    { "code": "SCREEN_CHANGED", "category": "state", "jsonrpc": -32025, "retryable": false, "http": 409, "meaning": "expected_screen_hash와 현재 화면이 다르다. 주입하지 않았다(outcome=not_sent).", "agentAction": "화면을 다시 읽고 판단한다. 같은 요청 반복 금지." },
+    { "code": "APP_NOT_FOREGROUND", "category": "state", "jsonrpc": -32026, "retryable": true, "http": 409, "meaning": "대상 앱이 포그라운드가 아니다.", "agentAction": "app.launch 후 한 번만 다시 시도." },
+    { "code": "APP_CRASHED", "category": "state", "jsonrpc": -32027, "retryable": false, "http": 409, "meaning": "실행 중 앱이 종료됐다.", "agentAction": "소유자에게 보고 또는 사람 인계." },
+    { "code": "ADB_DISCONNECTED", "category": "state", "jsonrpc": -32028, "retryable": true, "http": 503, "meaning": "ADB 연결이 끊겼다(DEVICE_OFFLINE의 세부 코드).", "agentAction": "재연결을 기다리되 반복 폴링은 금지." },
+    { "code": "DEVICE_RECONNECTED", "category": "state", "jsonrpc": -32029, "retryable": false, "http": 409, "meaning": "기기가 재연결돼 이전 실행 컨텍스트(stateRef·스크린샷 참조)가 무효다.", "agentAction": "화면을 다시 읽고 재개한다." },
+    { "code": "JOB_EXPIRED", "category": "state", "jsonrpc": -32040, "retryable": false, "http": 410, "meaning": "job TTL(expiresAt)이 지났다. 재개하지 않는다.", "agentAction": "필요하면 새 작업으로 제출." },
+    { "code": "JOB_ALREADY_RUNNING", "category": "state", "jsonrpc": -32041, "retryable": true, "http": 409, "meaning": "같은 작업이 이미 실행 중이다(중복 제출·동시 실행 제한).", "agentAction": "job_status로 확인." },
+    { "code": "JOB_STATE_CONFLICT", "category": "state", "jsonrpc": -32042, "retryable": false, "http": 409, "meaning": "허용되지 않는 상태 전이 요청(예: 종료된 job 취소).", "agentAction": "job_status로 현재 상태 확인." },
+    { "code": "CONCURRENT_JOB_LIMIT", "category": "state", "jsonrpc": -32043, "retryable": true, "http": 429, "meaning": "테넌트·기기의 동시 실행 job 한도를 넘었다.", "agentAction": "기존 job 완료 후 다시 제출." },
+    { "code": "APPROVAL_HASH_MISMATCH", "category": "policy", "jsonrpc": -32044, "retryable": false, "http": 409, "meaning": "승인된 args_hash와 실행 인자가 다르다.", "agentAction": "새 승인이 필요하다. 재시도 금지." },
+    { "code": "APPROVAL_ALREADY_USED", "category": "policy", "jsonrpc": -32045, "retryable": false, "http": 409, "meaning": "1회용 승인 토큰이 이미 소비됐다.", "agentAction": "재사용 금지. 새 승인 필요." },
+    { "code": "APPROVAL_CONTEXT_MISMATCH", "category": "policy", "jsonrpc": -32046, "retryable": false, "http": 409, "meaning": "승인 이후 정책·레시피·대상·화면 등 문맥이 바뀌었다(policy_version/recipe_version/target/screen hash). 기존 승인 무효.", "agentAction": "새 승인을 받아야 한다." },
+    { "code": "POLICY_VERSION_CHANGED", "category": "policy", "jsonrpc": -32047, "retryable": false, "http": 409, "meaning": "승인 이후 정책 revision이 바뀌었다.", "agentAction": "새 승인 필요." },
+    { "code": "RECIPE_DISABLED", "category": "policy", "jsonrpc": -32048, "retryable": false, "http": 403, "meaning": "레시피가 비활성화됐다.", "agentAction": "recipe.list로 활성 레시피 확인." },
+    { "code": "RECIPE_HASH_MISMATCH", "category": "policy", "jsonrpc": -32049, "retryable": false, "http": 409, "meaning": "레시피 내용 해시가 제출 당시와 다르다.", "agentAction": "레시피 변경을 보고하고 재제출." },
+    { "code": "RECIPE_NOT_FOUND", "category": "input", "jsonrpc": -32050, "retryable": false, "http": 404, "meaning": "레시피 이름이 없다.", "agentAction": "recipe.list 확인." },
+    { "code": "AUTH_FAILED", "category": "policy", "jsonrpc": -32051, "retryable": false, "http": 401, "meaning": "클라이언트 인증 실패(토큰 불일치·폐기).", "agentAction": "중단 보고." },
+    { "code": "SESSION_EXPIRED", "category": "policy", "jsonrpc": -32052, "retryable": false, "http": 401, "meaning": "MCP 세션이 만료됐다.", "agentAction": "새 세션으로 다시 연결." },
+    { "code": "AUDIT_WRITE_FAILED", "category": "state", "jsonrpc": -32053, "retryable": true, "http": 503, "meaning": "감사 기록을 확보하지 못해 쓰기 작업을 실행하지 않았다(fail-closed). 별칭 AUDIT_UNAVAILABLE.", "agentAction": "소유자에게 알리고 중단. 반복 재시도 금지." },
+    { "code": "AUDIT_UNAVAILABLE", "category": "state", "jsonrpc": -32053, "retryable": true, "http": 503, "meaning": "AUDIT_WRITE_FAILED의 별칭(감사 저장소 사용 불가).", "agentAction": "소유자에게 알리고 중단." },
+    { "code": "WORKER_TIMEOUT", "category": "state", "jsonrpc": -32054, "retryable": true, "http": 504, "meaning": "워커(기기 브리지·브라우저) 응답 시간 초과. 쓰기 주입 후라면 outcome=unknown.", "agentAction": "쓰기면 사람 확인. 읽기면 1회 재시도." },
+    { "code": "WORKER_PROTOCOL_ERROR", "category": "state", "jsonrpc": -32055, "retryable": false, "http": 502, "meaning": "워커 JSON-RPC 응답 형식이 계약과 다르다.", "agentAction": "중단 보고." },
+    { "code": "DESTINATION_BLOCKED", "category": "policy", "jsonrpc": -32056, "retryable": false, "http": 403, "meaning": "URL·IP·파일 경로가 정책 범위 밖이다(내부망·루프백·메타데이터 IP·리다이렉트 포함).", "agentAction": "우회하지 않는다. 중단 보고." },
+    { "code": "SSRF_BLOCKED", "category": "policy", "jsonrpc": -32057, "retryable": false, "http": 403, "meaning": "web.open 목적지가 내부망/루프백/메타데이터 IP로 해석됐다(DNS·리다이렉트 재검증 포함).", "agentAction": "다른 경로 시도 금지." },
+    { "code": "DOMAIN_NOT_ALLOWED", "category": "policy", "jsonrpc": -32058, "retryable": false, "http": 403, "meaning": "허용 도메인 목록에 없는 도메인이다.", "agentAction": "소유자에게 허용 도메인 추가를 요청." },
+    { "code": "HANDOFF_TIMEOUT", "category": "state", "jsonrpc": -32059, "retryable": false, "http": 408, "meaning": "사람 인계(캡차·2차 인증 등)가 시간 안에 끝나지 않았다.", "agentAction": "중단 보고 또는 재요청." },
+    { "code": "HUMAN_CONFIRM_TIMEOUT", "category": "state", "jsonrpc": -32060, "retryable": false, "http": 408, "meaning": "unknown 결과에 대한 소유자 확인이 시간 안에 오지 않았다.", "agentAction": "자동 재실행 금지. 실패로 마감." },
+    { "code": "NOTIFICATION_NONE", "category": "input", "jsonrpc": -32061, "retryable": false, "http": 404, "meaning": "해당 알림/액션이 없거나 사라졌다.", "agentAction": "device.notifications로 다시 확인." },
+    { "code": "REAUTH_REQUIRED", "category": "policy", "jsonrpc": -32062, "retryable": false, "http": 401, "meaning": "승인·세션을 다시 받아야 한다(예: 토큰 회전 후).", "agentAction": "소유자에게 알리거나 다시 등록." }
+  ],
+  "rules": [
+    "쓰기 도구 호출이 실패·타임아웃해도 실제로 실행됐을 수 있다. 재시도 전에 tanbungpod.job_status 또는 approval.status로 실제 상태를 확인한다.",
+    "outcome=unknown은 다시 보내지 않는다(자동 재시도 금지). 사람 확인이 유일한 다음 단계다.",
+    "PENDING_APPROVAL은 오류가 아니라 '승인 대기' 상태다. 승인 결정은 PC 로컬 승인 UI에서만 일어나며 MCP 도구로는 할 수 없다.",
+    "같은 idempotency_key의 재제출은 같은 결과(job_id)를 돌려준다. 인자가 바뀌면 IDEMPOTENCY_CONFLICT.",
+    "오류 메시지에 인자 원문·비밀값·화면 내용을 담지 않는다(해시·ID·힌트만)."
+  ]
+}

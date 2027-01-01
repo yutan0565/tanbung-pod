@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:tanbungpod:protocol:recipes:recipe:v1",
+  "title": "tanbungpod recipe v1 (draft)",
+  "description": "벤더 중립 레시피(단계 목록) 스키마. 실제 레시피 인스턴스는 레포 밖에 두고, 레포에는 익명 예시만 둔다. 각 단계는 MCP 도구 이름(tools.v1.json) 또는 handoff/finish를 쓴다. 승인은 정책 엔진이 단계 실행 직전에 판정한다.",
+  "schemaVersion": "1.0.0",
+  "status": "draft",
+  "type": "object",
+  "required": ["id", "version", "title", "steps"],
+  "additionalProperties": false,
+  "$defs": {
+    "Step": {
+      "type": "object",
+      "required": ["id", "kind"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,40}$" },
+        "kind": { "type": "string", "enum": ["tool", "handoff", "finish"], "description": "tool=도구 호출, handoff=사람 인계 대기, finish=결과 요약·종료" },
+        "tool": { "type": "string", "maxLength": 64, "description": "kind=tool일 때 tools.v1.json의 도구 이름" },
+        "args": { "type": "object", "maxProperties": 32, "additionalProperties": true, "description": "값에 {{params.x}} 또는 {{steps.<id>.data.<key>}} 템플릿 사용 가능. 개인정보·비밀값 리터럴 금지" },
+        "prompt": { "type": "string", "maxLength": 300, "description": "kind=handoff일 때 소유자에게 보여 줄 안내" },
+        "saveAs": { "type": "string", "maxLength": 40, "description": "이 단계 결과를 다음 단계 템플릿에서 참조할 이름" },
+        "expect": { "type": "string", "maxLength": 200, "description": "선택: 이 단계 뒤 기대 상태(검증용 설명)" },
+        "onFailure": { "type": "string", "enum": ["fail", "retry", "human_handoff"], "default": "fail" },
+        "when": { "type": "string", "maxLength": 200, "description": "선택: 조건식(예: steps.open.outcome == 'sent'). 거짓이면 건너뜀" },
+        "idempotent": { "type": "boolean", "default": true, "description": "false면 재시도가 새 키를 쓰지 않는다(쓰기 단계는 항상 같은 키로 재시도)" }
+      },
+      "allOf": [
+        { "if": { "properties": { "kind": { "const": "tool" } } }, "then": { "required": ["tool"] } },
+        { "if": { "properties": { "kind": { "const": "handoff" } } }, "then": { "required": ["prompt"] } }
+      ]
+    }
+  },
+  "properties": {
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$", "maxLength": 128 },
+    "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+    "title": { "type": "string", "maxLength": 120 },
+    "description": { "type": "string", "maxLength": 600 },
+    "requiresScopes": { "type": "array", "items": { "type": "string", "maxLength": 64 }, "uniqueItems": true, "description": "이 레시피를 제출·실행하는 데 필요한 스코프(테넌트가 전부 가져야 함)" },
+    "params": { "type": "object", "description": "제출 파라미터의 JSON Schema(부분). 기본값·형식 검증에 쓴다" },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxDurationSeconds": { "type": "integer", "minimum": 10, "maximum": 3600, "default": 300 },
+        "maxSteps": { "type": "integer", "minimum": 1, "maximum": 30 }
+      }
+    },
+    "steps": { "type": "array", "minItems": 1, "maxItems": 30, "items": { "$ref": "#/$defs/Step" } }
+  }
+}
