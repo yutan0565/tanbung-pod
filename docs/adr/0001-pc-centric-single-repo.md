@@ -1,4 +1,4 @@
-# ADR 0001 — PC 중심(SSOT) · 단일 레포 `tanbungpod` · 공기계=워커
+# ADR 0001 — PC 중심(SSOT) · 단일 레포 `tanbung-pod` · 공기계=워커
 
 - 상태: 채택 (2027-01-02)
 - 관련: [`docs/design.md`](../design.md) §3, §10, §4
@@ -11,7 +11,7 @@
 
 1. **PC 데몬이 진실의 원본(SSOT)이자 오케스트레이터.** 작업 큐·정책 엔진·승인 게이트·감사 로그·자격증명 브로커·브라우저 워커가 PC에 있다.
 2. **안드로이드 공기계는 PC가 제어하는 실행 워커(손)**. 브리지에는 로직·정책·비밀값을 두지 않는다(Device Bridge v1 계약만 따른다).
-3. **단일 레포 `tanbungpod`** 안에서 `windows/` · `android/` · `protocol/` · `docs/` 로 나눈다. 공통 계약은 `protocol/`이 소유하고 양쪽이 같은 버전 파일을 검증한다.
+3. **단일 레포 `tanbung-pod`** 안에서 `windows/` · `android/` · `protocol/` · `docs/` 로 나눈다. 공통 계약은 `protocol/`이 소유하고 양쪽이 같은 버전 파일을 검증한다.
 4. **MCP 게이트웨이는 얇은 어댑터**, 정책 판단은 하지 않는다(PC 데몬 API로 넘김).
 5. 공개(public) 저장소, 라이선스 **MIT**.
 

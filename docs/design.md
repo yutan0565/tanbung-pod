@@ -1,7 +1,7 @@
 # tanbungpod 설계서 (초안 v0.2)
 
 > 작성: 2027-01-02 · v0.2 갱신: 2027-01-02 (확정 결정 반영, §4.4·§8.0·§10·§11) · 초안 작성: AI 비서 탄붕이 · 상태: **검토용 초안**
-> 프로젝트 이름: **tanbungpod**(탄붕 팟) · 레포: **`tanbungpod`** 단일 레포(`windows/` · `android/` · `protocol/`) · 공개 범위: **공개(public)** · 라이선스: **MIT** (2027-01-02 결정)
+> 프로젝트 이름: **tanbungpod**(탄붕 팟) · 레포: **`tanbung-pod`** 단일 레포(`windows/` · `android/` · `protocol/`) · 공개 범위: **공개(public)** · 라이선스: **MIT** (2027-01-02 결정)
 > **v0 AI 호스트: Antigravity CLI(`agy`) — Google 계정 하나로 통일** (2027-01-02 결정, §4.4)
 > 이 문서는 조사·설계 문서다. PC 세팅/설치와 코드 구현은 아직 하지 않았고, 레포는 2027-01-02 공개로 생성되었다.
 
@@ -13,7 +13,7 @@
 - **핵심 원칙**: ① AI 벤더는 교체 가능한 클라이언트 ② **PC 데몬이 작업 기록·자격증명·정책의 원본(SSOT)** ③ Android는 독립 에이전트가 아니라 PC가 제어하는 실행 장치 ④ MCP는 도구 인터페이스이지 보안 경계가 아님 ⑤ 결제·발송·계정 변경은 **PC 정책 엔진 + 사람 승인**이 결정.
 - **계층**: 안드로이드 단말 계층 → PC 데몬 계층 → MCP 계층 → 프로필·정책 계층(자세한 내용은 §3).
 - **벤더가 바뀌어도 남는 것**: `protocol/`의 도구 스키마, SQLite 작업 이력·append-only 감사 로그, Windows Credential Manager의 자격증명, 정책·레시피, 공기계·PC 실행 환경 그 자체.
-- **개방성**: 탄붕이 같은 특정 AI 비서 전용이 아니다. 도구 스키마는 `tanbungpod` 레포가 소유하고, 여러 AI 호스트가 동시에 또는 번갈아 붙을 수 있게 호스트(테넌트)별 세션·권한을 분리하고 감사 로그에 "어느 호스트가 한 작업인지" 남긴다(§4).
+- **개방성**: 탄붕이 같은 특정 AI 비서 전용이 아니다. 도구 스키마는 `tanbung-pod` 레포가 소유하고, 여러 AI 호스트가 동시에 또는 번갈아 붙을 수 있게 호스트(테넌트)별 세션·권한을 분리하고 감사 로그에 "어느 호스트가 한 작업인지" 남긴다(§4).
 - **정직한 선**: 사이트 정책·자동화 탐지·캡차·에뮬레이터 차단은 우회하지 않는다. 사람이 필요한 순간은 **사람 인계(Take Control)** 로 넘긴다(§6).
 
 ---
@@ -207,7 +207,7 @@ audit(seq, ts, tenant_id, session_id, job_id, tool, args_hash, approval_id, outc
 ### 4.1 AI 비서를 바꿔도 남는 것
 | 남는 자산 | 위치 | 왜 남는가 |
 |---|---|---|
-| 도구 스키마·계약 | `tanbungpod` 레포 `protocol/` | MCP 표준 JSON Schema, 특정 벤더 전용 기능 미사용 |
+| 도구 스키마·계약 | `tanbung-pod` 레포 `protocol/` | MCP 표준 JSON Schema, 특정 벤더 전용 기능 미사용 |
 | 작업 이력·상태 | PC의 `state.db`(SQLite) | 벤더 대화가 아니라 PC가 소유 |
 | 감사 로그 | PC의 `audit/*.jsonl`(hash-chain) | append-only, 벤더 무관 |
 | 자격증명 | Windows Credential Manager/DPAPI | 벤더에 넘기지 않고 실행 시점에만 주입 |
@@ -224,7 +224,7 @@ audit(seq, ts, tenant_id, session_id, job_id, tool, args_hash, approval_id, outc
 - **테넌트 = MCP 클라이언트 등록 단위**(chatgpt, gemini, claude, codex, local-cli, 나중에 다른 AI 비서 등). 테넌트마다 `tenant_id`·스코프·토큰을 따로 발급.
 - **동시 사용**: 읽기 작업은 병렬 허용. 화면 조작(공기계 lease)·사이트 세션은 단위별 락으로 직렬화. 한 테넌트가 승인 대기 중이어도 다른 테넌트의 **읽기**는 진행 가능.
 - **교대 사용**: 작업은 job_id로 남아 어느 호스트가 이어받아도 `job_status`로 재개. "어느 호스트가 지난 작업을 했는지" 감사 로그로 추적(`tenant_id`, `session_id`).
-- **개방성**: 설계는 탄붕이 전용이 아니다. 도구 스키마는 `tanbungpod` 레포가 소유하고 MCP로 노출하므로, ChatGPT·Gemini·Claude·자체 LLM·다른 AI 비서가 같은 도구를 각자 권한 범위에서 사용한다. 호스트별 권한은 L4 정책의 `tenants`에서 조정.
+- **개방성**: 설계는 탄붕이 전용이 아니다. 도구 스키마는 `tanbung-pod` 레포가 소유하고 MCP로 노출하므로, ChatGPT·Gemini·Claude·자체 LLM·다른 AI 비서가 같은 도구를 각자 권한 범위에서 사용한다. 호스트별 권한은 L4 정책의 `tenants`에서 조정.
 
 ### 4.4 v0 AI 호스트 확정: Antigravity CLI(`agy`) — 2027-01-02 결정
 소유자가 “유료를 쓰더라도 구글 계정 하나로 통일”을 택해, v0의 단일 AI 호스트를 **Antigravity CLI**로 정한다(참고: Gemini CLI는 2026-06-18부터 개인 무료·Google AI Pro 계정을 더 이상 받지 않고, 그 자리를 Antigravity CLI가 대신한다. Gemini CLI는 회사 Code Assist 라이센스·유료 API 키 전용).
@@ -301,7 +301,7 @@ audit(seq, ts, tenant_id, session_id, job_id, tool, args_hash, approval_id, outc
 - **주간 업데이트 점검(예약 작업)**: 매주 일요일 19:00에 자동 실행(로컬 예약 작업). 지난 7일 새 소식만 —
   ① 참고 오소스 릴리즈·변경(droidpod, scrcpy, MCP 스펙·서버, playwright-mcp, uiautomator2, appium, tailscale, cloudflared)
   ② GitHub 새 레포·트렌딩 ③ Windows·ADB·MCP 생태계 변화 ④ 네이버·카카오·토스 등 차단·정책 변화 ⑤ YouTube(드로이드팟·MCP·AI 에이전트) 이번 주 새 영상의 설명란·자막 ⑥ 지난주 실제로 막힌 작업이 허브로 해결되는지
-  → 결과는 주간 점검 노트에 주차별로 쌓고, 이 설계서와 `tanbungpod` 레포에 반영할 개선 항목을 목록으로 보고. 바뀐 게 없으면 `[silent]`.
+  → 결과는 주간 점검 노트에 주차별로 쌓고, 이 설계서와 `tanbung-pod` 레포에 반영할 개선 항목을 목록으로 보고. 바뀐 게 없으면 `[silent]`.
 - **GPT·Gemini 협업 채널(계속)**: 일회성 논의가 아니라 상시 채널. 설계가 갈리는 새 사안이 나오면 주간 점검 때 ChatGPT·Gemini에 같은 질문을 익명으로 던져(개인정보·계정정보 없이) 공통점·차이·경고를 정리하고 **대화 요지를 주간 점검 노트와 이 문서에 누적**한다. 1차 논의 요지는 §12.3.
 - **문서·버전 관리**: `protocol/` 스키마 변경은 ADR(`docs/adr/`) 1장과 버전 상승. `docs/agent-handbook.md`는 새 AI 호스트가 붙을 때마다 최신 유지. 설계서의 "미해결 결정"이 정해지면 이 문서를 갱신.
 - **비밀값·개인정보 원칙**: 레포·문서·감사 로그에 비밀번호·토큰·계좌·카드·인증번호 금지. 예시 데이터는 익명.
@@ -343,7 +343,7 @@ audit(seq, ts, tenant_id, session_id, job_id, tool, args_hash, approval_id, outc
 - [ ] 불필요한 자동 업데이트·알림 끔(OS 보안 업데이트는 유지하되 시점 통제)
 
 ### 8.4 데몬 설치·상시화
-- [ ] `tanbungpod` 내려받아 `windows/` 빌드·설치
+- [ ] `tanbung-pod` 내려받아 `windows/` 빌드·설치
 - [ ] Windows 서비스 등록(WinSW/NSSM 또는 Task Scheduler "시스템 시작 시", 로그인 없이 실행), 전용 로컬 계정 권장, 로그 폴더 ACL 제한
 - [ ] `127.0.0.1` 바인딩 확인, 방화벽 인바운드 규칙 없음 확인
 - [ ] `adb` 서버를 데몬이 관리(재시작·재연결 루프), USB 분리/재연결 자동 복구 확인
@@ -373,12 +373,12 @@ audit(seq, ts, tenant_id, session_id, job_id, tool, args_hash, approval_id, outc
 
 ---
 
-## 10. 레포 구성 — 단일 레포 `tanbungpod`
+## 10. 레포 구성 — 단일 레포 `tanbung-pod`
 
-소유자 결정(2027-01-02): 두 레포로 나누지 않고 **한 레포 `tanbungpod`** 안에서 `windows/`와 `android/` 폴더로 나누고, 각 폴더에 문서·설명서를 둔다. **레포는 공개(public), 라이선스 MIT**로 결정됐다(2027-01-02). 공개용 문서는 개인 식별 정보를 빼고 올린다.
+소유자 결정(2027-01-02): 두 레포로 나누지 않고 **한 레포 `tanbung-pod`** 안에서 `windows/`와 `android/` 폴더로 나누고, 각 폴더에 문서·설명서를 둔다. **레포는 공개(public), 라이선스 MIT**로 결정됐다(2027-01-02). 공개용 문서는 개인 식별 정보를 빼고 올린다.
 
 ```
-tanbungpod/
+tanbung-pod/
 ├── README.md                 # 루트: 한 줄 소개, 아키텍처 그림(요약), repo map, 5분 quickstart, 상태(초안/개발 중)
 ├── LICENSE                   # 공개 시 라이선스(미정, MIT 제안)
 ├── .gitignore                # 비밀값·로컬 state·브라우저 프로필·화면 캡처 제외

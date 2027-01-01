@@ -20,7 +20,7 @@
 
 | 항목 | 결정 |
 |---|---|
-| 레포 | 공개(public) 단일 레포 `tanbungpod`, 라이선스 MIT |
+| 레포 | 공개(public) 단일 레포 `tanbung-pod`, 라이선스 MIT |
 | v0 AI 호스트 | Antigravity CLI(`agy`), Google 계정 하나, 무료 주간 한도 → 부족 시 Google AI Pro |
 | v0 연결 범위 | **로컬 stdio만**. 클라우드 웹 커넥터·공개 HTTPS 터널·OAuth 2.1은 v0 범위 밖(후속) |
 | 스택(제안 채택, 구현 시작 시 확정) | Windows 데몬 Python 3.13 + `uv`, 공식 MCP SDK, pydantic, SQLite WAL, Playwright, uiautomator2. Android 1단계 ADB+uiautomator2/scrcpy만(APK 없이) |
