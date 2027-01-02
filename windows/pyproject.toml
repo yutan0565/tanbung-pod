@@ -1,0 +1,35 @@
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[project]
+name = "tanbungpod"
+version = "0.1.0"
+description = "tanbungpod Windows PC daemon, contract validator, job queue, fail-closed audit log, CLI, and stdio MCP gateway (v0)"
+readme = "README.md"
+requires-python = ">=3.13"
+license = { text = "MIT" }
+dependencies = [
+    "jsonschema>=4.23.0",
+    "mcp>=1.6.0",
+    "pydantic>=2.10.0",
+    "pyyaml>=6.0.2",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.25.0",
+]
+
+[project.scripts]
+tanbungpodctl = "tanbungpod.cli.main:main"
+tanbungpod-mcp = "tanbungpod.mcp.__main__:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/tanbungpod"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
