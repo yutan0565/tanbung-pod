@@ -193,9 +193,99 @@ def test_mcp_gateway_corp_tenant_scopes_hide_and_block_restricted_tools(
     for restricted, args in (
         ("device.tap", {"x": 1, "y": 2, "idempotency_key": "corp_tap_block_01"}),
         ("audit.verify", {}),
+        ("audit.query", {}),
     ):
         res = corp_gw.call_tool(restricted, args)
         assert res.request_status == "rejected"
         assert res.ok is False
         assert res.code == "SCOPE_REQUIRED"
+
+
+def test_mcp_gateway_protected_app_blocked_without_creating_approval(
+    tmp_path: Path,
+) -> None:
+    daemon = TanbungpodDaemon(DaemonConfig(data_dir=tmp_path))
+    gw = TanbungpodMcpGateway(daemon)
+
+    res = gw.call_tool(
+        "device.open_app",
+        {"package": "com.example.bank", "idempotency_key": "open_bank_blocked_01"},
+    )
+    assert res.request_status == "rejected"
+    assert res.ok is False
+    assert res.outcome == "not_sent"
+    assert res.code == "APP_GUARDED"
+    assert daemon.approvals.pending_count() == 0
+
+
+def test_mcp_gateway_approval_flow_local_ui_deny_and_revoke_all(
+    tmp_path: Path,
+) -> None:
+    from tanbungpod.contracts import ApprovalDecisionRequest
+
+    daemon = TanbungpodDaemon(DaemonConfig(data_dir=tmp_path))
+    gw = TanbungpodMcpGateway(daemon)
+
+    # 1. Policy status and worker status read tools
+    pol = gw.call_tool("policy.status", {})
+    assert pol.ok is True
+    assert pol.data["revision"] == 1
+    assert pol.data["protected_apps_count"] >= 3
+
+    wk = gw.call_tool("worker.status", {})
+    assert wk.ok is True
+    assert "device_bridge" in wk.data
+
+    # 2. Write tool creates pending approval visible via approval.status / approval.list
+    tap = gw.call_tool(
+        "device.tap",
+        {"x": 42, "y": 84, "idempotency_key": "tap_local_ui_flow_01"},
+    )
+    assert tap.code == "PENDING_APPROVAL"
+    assert tap.approval_id is not None and tap.job_id is not None
+
+    apr_status = gw.call_tool("approval.status", {"approval_id": tap.approval_id})
+    assert apr_status.ok is True
+    assert apr_status.data["status"] == "PENDING"
+
+    apr_list = gw.call_tool("approval.list", {"status": "PENDING"})
+    assert apr_list.ok is True
+    assert apr_list.data["count"] == 1
+
+    # 3. Owner denies in PC local UI -> linked job fails with APPROVAL_DENIED
+    decided, raw_tok = daemon.decide_approval(
+        ApprovalDecisionRequest(
+            approvalId=tap.approval_id, decision="deny", reason="not needed"
+        )
+    )
+    assert decided.status == "DENIED" and raw_tok is None
+
+    apr_after = gw.call_tool("approval.status", {"job_id": tap.job_id})
+    assert apr_after.ok is True
+    assert apr_after.data["status"] == "DENIED"
+
+    job_res = gw.call_tool("tanbungpod.job_result", {"job_id": tap.job_id})
+    assert job_res.ok is True
+    assert job_res.job_state == "FAILED"
+    assert job_res.data["error"]["code"] == "APPROVAL_DENIED"
+
+    # 4. Re-submitting same idempotency_key after denial returns APPROVAL_DENIED
+    retry_after_deny = gw.call_tool(
+        "device.tap",
+        {"x": 42, "y": 84, "idempotency_key": "tap_local_ui_flow_01"},
+    )
+    assert retry_after_deny.request_status == "rejected"
+    assert retry_after_deny.code == "APPROVAL_DENIED"
+
+    # 5. audit.query returns tenant-scoped records
+    audit_q = gw.call_tool("audit.query", {"limit": 20})
+    assert audit_q.ok is True
+    assert audit_q.data["count"] >= 3
+
+    # 6. Revoke All immediately blocks subsequent calls with TENANT_REVOKED
+    daemon.revoke_all(reason="emergency test")
+    revoked = gw.call_tool("tanbungpod.status", {})
+    assert revoked.request_status == "rejected"
+    assert revoked.code == "TENANT_REVOKED"
+
 

@@ -11,16 +11,23 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
 from tanbungpod import __version__
+from tanbungpod.approvals import (
+    ApprovalExpiredError,
+    ApprovalStore,
+    LocalApprovalServer,
+)
 from tanbungpod.audit import AuditLogger, hmac_args_hash, verify_jsonl_chain
+from tanbungpod.contracts import ApprovalDecisionRequest, ApprovalRecord, JobError
 from tanbungpod.daemon.config import DaemonConfig
 from tanbungpod.devicemgr import AdbRunner, DeviceManager
-from tanbungpod.jobs import JobStore
+from tanbungpod.jobs import JobNotFoundError, JobStateError, JobStore
+from tanbungpod.policy import PolicyEngine, load_policy_for_data_dir
 
 IPC_TOKEN_HEADER = "X-Tanbungpod-Token"
 
 
 class TanbungpodDaemon:
-    """PC daemon orchestrator (v0 skeleton): jobs, audit, devicemgr, kill-switch, loopback IPC."""
+    """PC daemon orchestrator: jobs, policy, approvals, audit, devicemgr, kill-switch, loopback IPC."""
 
     def __init__(
         self,
@@ -32,6 +39,11 @@ class TanbungpodDaemon:
         self.config.data_dir.mkdir(parents=True, exist_ok=True)
         self._salt = self.config.ensure_secret_salt()
         self.jobs = JobStore(self.config.jobs_db_path)
+        self.approvals = ApprovalStore(self.config.approvals_db_path)
+        self.policy = PolicyEngine(
+            load_policy_for_data_dir(self.config.data_dir),
+            revoked_tenants=self._load_revoked_tenants(),
+        )
         self.audit = AuditLogger(
             self.config.audit_jsonl_path,
             secret_salt=self._salt,
@@ -46,7 +58,18 @@ class TanbungpodDaemon:
         self._launch_token = self.config.generate_launch_token()
         self._server: ThreadingHTTPServer | None = None
         self._server_thread: threading.Thread | None = None
+        self._approval_ui: LocalApprovalServer | None = None
         self._started_at: datetime | None = None
+
+    def _load_revoked_tenants(self) -> set[str]:
+        path = self.config.revoked_flag_path
+        if not path.exists():
+            return set()
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            return {str(t) for t in data.get("revoked_tenants", [])}
+        except (OSError, ValueError):
+            return set()
 
     def hash_args(self, args: Any) -> str:
         """Return HMAC-SHA256 hex digest of canonical args using daemon secret salt."""
@@ -63,6 +86,12 @@ class TanbungpodDaemon:
             return None
         host, port = self._server.server_address[:2]
         return str(host), int(port)
+
+    @property
+    def approval_ui_address(self) -> tuple[str, int] | None:
+        if self._approval_ui is None:
+            return None
+        return self._approval_ui.address
 
     def pause_state(self) -> dict[str, Any]:
         """Read persistent kill-switch pause state (survives reboot)."""
@@ -94,6 +123,87 @@ class TanbungpodDaemon:
         )
         return state
 
+    def revoke_all(self, *, reason: str | None = None) -> dict[str, Any]:
+        """Kill-switch Revoke All: mark all tenants revoked and persist to state/revoked.json."""
+        self.policy.revoke_all()
+        revoked_list = sorted(self.policy.policy.tenants.keys())
+        payload = {
+            "revoked_tenants": revoked_list,
+            "reason": reason or "owner revoke all",
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }
+        self.config.revoked_flag_path.parent.mkdir(parents=True, exist_ok=True)
+        self.config.revoked_flag_path.write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        return payload
+
+    def decide_approval(
+        self, req: ApprovalDecisionRequest
+    ) -> tuple[ApprovalRecord, str | None]:
+        """Local-only owner approval decision handler coordinating ApprovalStore, JobStore, and Audit."""
+        try:
+            record, raw_token = self.approvals.decide(req)
+        except ApprovalExpiredError:
+            try:
+                apr = self.approvals.get(req.approvalId)
+                self.jobs.transition(
+                    apr.jobId,
+                    "FAILED",
+                    state_reason="approval expired before owner decision",
+                    ok=False,
+                    outcome="not_sent",
+                    error=JobError(
+                        code="APPROVAL_EXPIRED",
+                        message="approval expired",
+                        retryable=False,
+                    ),
+                )
+            except (JobNotFoundError, JobStateError):
+                pass
+            raise
+
+        if record.status == "DENIED":
+            try:
+                self.jobs.transition(
+                    record.jobId,
+                    "FAILED",
+                    state_reason=req.reason or "denied in PC local approval UI",
+                    ok=False,
+                    outcome="not_sent",
+                    error=JobError(
+                        code="APPROVAL_DENIED",
+                        message="owner denied approval in local UI",
+                        retryable=False,
+                    ),
+                )
+            except (JobNotFoundError, JobStateError):
+                pass
+
+        self.audit.append(
+            tenant_id=record.tenantId,
+            session_id=record.sessionId,
+            job_id=record.jobId,
+            tool=f"local_ui:{record.action}",
+            args={"approvalId": record.id, "decision": req.decision},
+            approval_id=record.id,
+            outcome="denied" if record.status == "DENIED" else "not_sent",
+        )
+        return record, raw_token
+
+    def start_approval_ui(self) -> tuple[str, int]:
+        """Start the loopback-only local PC approval UI server."""
+        if self._approval_ui is None:
+            self._approval_ui = LocalApprovalServer(
+                self.approvals,
+                launch_token=self._launch_token,
+                on_decision=self.decide_approval,
+                host=self.config.ipc_host,
+                port=self.config.approval_ui_port,
+            )
+        return self._approval_ui.start()
+
     def status(self, *, poll_device: bool = False) -> dict[str, Any]:
         """Return non-sensitive hub status snapshot."""
         dev_status = (
@@ -101,6 +211,7 @@ class TanbungpodDaemon:
         )
         pause = self.pause_state()
         audit_check = verify_jsonl_chain(self.config.audit_jsonl_path)
+        self.approvals.expire_pending()
         return {
             "service": "tanbungpod",
             "version": __version__,
@@ -110,6 +221,15 @@ class TanbungpodDaemon:
             "device": dev_status.model_dump(mode="json"),
             "jobs": {
                 "counts_by_state": self.jobs.count_by_state(),
+            },
+            "policy": {
+                "revision": self.policy.revision,
+                "default_decision": self.policy.policy.defaults.decision,
+                "protected_apps_count": len(self.policy.policy.protectedApps or []),
+            },
+            "approvals": {
+                "pending_count": self.approvals.pending_count(),
+                "ui_running": self._approval_ui is not None and self._approval_ui.address is not None,
             },
             "audit": {
                 "ok": audit_check.ok,
@@ -123,15 +243,22 @@ class TanbungpodDaemon:
             },
         }
 
-    def start(self, *, start_ipc: bool = True) -> list[str]:
-        """Start daemon: mark stale RUNNING jobs INTERRUPTED and optionally bind loopback IPC."""
+    def start(
+        self, *, start_ipc: bool = True, start_approval_ui: bool = False
+    ) -> list[str]:
+        """Start daemon: mark stale RUNNING jobs INTERRUPTED and optionally bind loopback IPC/UI."""
         self._started_at = datetime.now(timezone.utc)
         interrupted = self.jobs.mark_interrupted_on_startup()
         if start_ipc and self._server is None:
             self._start_ipc_server()
+        if start_approval_ui:
+            self.start_approval_ui()
         return [j.id for j in interrupted]
 
     def stop(self) -> None:
+        if self._approval_ui is not None:
+            self._approval_ui.stop()
+            self._approval_ui = None
         if self._server is not None:
             self._server.shutdown()
             self._server.server_close()

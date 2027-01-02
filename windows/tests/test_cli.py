@@ -100,3 +100,15 @@ def test_cli_status_jobs_and_audit_verify_output_json(
     audit_out = json.loads(capsys.readouterr().out)
     assert audit_out["ok"] is True
     assert audit_out["last_seq"] == 1
+
+    rc_pol = cli_main(["--data-dir", str(tmp_path), "policy-status"])
+    assert rc_pol == 0
+    pol_out = json.loads(capsys.readouterr().out)
+    assert pol_out["revision"] == 1
+    assert pol_out["default_decision"] == "deny"
+
+    rc_apr = cli_main(["--data-dir", str(tmp_path), "approvals", "--status", "PENDING"])
+    assert rc_apr == 0
+    apr_out = json.loads(capsys.readouterr().out)
+    assert apr_out["count"] == 0
+
