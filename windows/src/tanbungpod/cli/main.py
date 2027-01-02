@@ -1,4 +1,4 @@
-"""tanbungpodctl CLI (status, jobs, audit-verify)."""
+"""tanbungpodctl CLI (status, jobs, approvals, policy-status, audit-verify)."""
 
 from __future__ import annotations
 
@@ -25,7 +25,9 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_status = sub.add_parser("status", help="Show hub, device, jobs, and audit status as JSON.")
+    p_status = sub.add_parser(
+        "status", help="Show hub, device, jobs, policy, approvals, and audit status as JSON."
+    )
     p_status.add_argument(
         "--no-poll",
         action="store_true",
@@ -35,7 +37,26 @@ def _build_parser() -> argparse.ArgumentParser:
     p_jobs = sub.add_parser("jobs", help="List recent jobs as JSON.")
     p_jobs.add_argument("--tenant", default=None, help="Filter by tenantId.")
     p_jobs.add_argument("--state", default=None, help="Filter by JobState.")
-    p_jobs.add_argument("--limit", type=int, default=20, help="Max jobs to return (1..100).")
+    p_jobs.add_argument(
+        "--limit", type=int, default=20, help="Max jobs to return (1..100)."
+    )
+
+    p_apr = sub.add_parser("approvals", help="List recent approvals as JSON.")
+    p_apr.add_argument("--tenant", default=None, help="Filter by tenantId.")
+    p_apr.add_argument(
+        "--status",
+        choices=["PENDING", "APPROVED", "DENIED", "EXPIRED"],
+        default=None,
+        help="Filter by ApprovalStatus.",
+    )
+    p_apr.add_argument(
+        "--limit", type=int, default=20, help="Max approvals to return (1..50)."
+    )
+
+    p_pol = sub.add_parser("policy-status", help="Show active policy revision and summary.")
+    p_pol.add_argument(
+        "--tenant", default="antigravity-cli", help="Tenant ID for summary scope."
+    )
 
     sub.add_parser("audit-verify", help="Verify append-only audit JSONL hash chain.")
     return parser
@@ -66,6 +87,25 @@ def main(argv: Sequence[str] | None = None) -> int:
             "count": len(records),
             "jobs": [r.model_dump(mode="json") for r in records],
         }
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        return 0
+
+    if args.command == "approvals":
+        daemon.approvals.expire_pending()
+        records = daemon.approvals.list_approvals(
+            tenant_id=args.tenant,
+            status=args.status,
+            limit=args.limit,
+        )
+        payload = {
+            "count": len(records),
+            "approvals": [r.model_dump(mode="json") for r in records],
+        }
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        return 0
+
+    if args.command == "policy-status":
+        payload = daemon.policy.summary_for_tenant(args.tenant)
         print(json.dumps(payload, ensure_ascii=False, indent=2))
         return 0
 

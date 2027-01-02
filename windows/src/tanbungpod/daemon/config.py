@@ -38,6 +38,7 @@ class DaemonConfig(BaseModel):
     ipc_port: int = Field(default=0, ge=0, le=65535)
     adb_binary: str = "adb"
     preferred_serial: str | None = None
+    approval_ui_port: int = Field(default=0, ge=0, le=65535)
 
     @field_validator("ipc_host")
     @classmethod
@@ -51,6 +52,14 @@ class DaemonConfig(BaseModel):
     @property
     def jobs_db_path(self) -> Path:
         return self.data_dir / "state" / "jobs.db"
+
+    @property
+    def approvals_db_path(self) -> Path:
+        return self.data_dir / "state" / "approvals.db"
+
+    @property
+    def policy_yaml_path(self) -> Path:
+        return self.data_dir / "policy" / "policy.yaml"
 
     @property
     def audit_jsonl_path(self) -> Path:
@@ -71,6 +80,10 @@ class DaemonConfig(BaseModel):
     @property
     def pause_flag_path(self) -> Path:
         return self.data_dir / "state" / "paused.json"
+
+    @property
+    def revoked_flag_path(self) -> Path:
+        return self.data_dir / "state" / "revoked.json"
 
     def ensure_secret_salt(self) -> bytes:
         """Load or generate a 32-byte per-host HMAC salt stored outside the repo."""

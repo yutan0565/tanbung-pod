@@ -16,6 +16,7 @@ from tanbungpod.contracts.loader import (
     verify_audit_records,
 )
 from tanbungpod.contracts.models import (
+    AppGuardMode,
     ApprovalDecisionRequest,
     ApprovalRecord,
     ApprovalStatus,
@@ -36,6 +37,7 @@ from tanbungpod.contracts.models import (
     McpToolSpec,
     McpToolsCatalog,
     Outcome,
+    PolicyDecision,
     PolicyDocument,
     RecipeDocument,
     RecipeStep,
@@ -48,6 +50,7 @@ from tanbungpod.contracts.models import (
 
 __all__ = [
     "GENESIS_PREV_HASH",
+    "AppGuardMode",
     "ApprovalDecisionRequest",
     "ApprovalRecord",
     "ApprovalStatus",
@@ -68,6 +71,7 @@ __all__ = [
     "McpToolSpec",
     "McpToolsCatalog",
     "Outcome",
+    "PolicyDecision",
     "PolicyDocument",
     "RecipeDocument",
     "RecipeStep",
