@@ -16,7 +16,7 @@
     },
     "Scope": {
       "type": "string",
-      "pattern": "^(read|device:read|device:act|web:read|web:act|audit:read|recipe:[a-z0-9][a-z0-9._-]*)$"
+      "pattern": "^(read|job:write|device:lease|device:read|device:act|web:read|web:act|audit:read|recipe:[a-z0-9][a-z0-9._-]*)$"
     },
     "ActionRule": {
       "type": "object",
