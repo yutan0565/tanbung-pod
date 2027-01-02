@@ -57,6 +57,12 @@ def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _ensure_utc(dt: datetime) -> datetime:
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
 def _new_job_id() -> str:
     return f"job_{secrets.token_hex(8)}"
 
@@ -416,8 +422,8 @@ class JobStore:
 
             # Enforce expiresAt when trying to resume to RUNNING
             if target_state == "RUNNING" and row["expires_at"] is not None:
-                exp = datetime.fromisoformat(row["expires_at"])
-                if exp <= ts_dt:
+                exp = _ensure_utc(datetime.fromisoformat(row["expires_at"]))
+                if exp <= _ensure_utc(ts_dt):
                     conn.execute("ROLLBACK;")
                     raise JobExpiredError(
                         f"JOB_EXPIRED: job '{job_id}' expired at {row['expires_at']}"
@@ -646,8 +652,9 @@ class JobStore:
             conn.close()
 
         expired: list[JobRecord] = []
+        ts_utc = _ensure_utc(ts_dt)
         for row in rows:
-            if datetime.fromisoformat(row["expires_at"]) <= ts_dt:
+            if _ensure_utc(datetime.fromisoformat(row["expires_at"])) <= ts_utc:
                 code = _WAITING_TIMEOUT_CODES[row["state"]]
                 expired.append(
                     self.transition(

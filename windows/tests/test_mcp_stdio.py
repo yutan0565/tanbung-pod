@@ -95,7 +95,21 @@ async def test_mcp_stdio_handshake_status_and_write_approval_block(
             assert job_env.ok is True
             assert job_env.job_state == "WAITING_APPROVAL"
 
-            # 6. Unknown / forbidden tool returns UNKNOWN_TOOL
+            # 6. Write call with distinctive target label must not leak raw args to audit
+            label_res = await session.call_tool(
+                "device.tap",
+                {
+                    "target": {"text": "never-log-target-label"},
+                    "idempotency_key": "tap_stdio_label_01",
+                },
+            )
+            assert label_res.is_error is False
+            label_env = McpResultEnvelope.model_validate_json(
+                label_res.content[0].text
+            )
+            assert label_env.code == "PENDING_APPROVAL"
+
+            # 7. Unknown / forbidden tool returns UNKNOWN_TOOL
             unknown_res = await session.call_tool("approval.decide", {})
             assert unknown_res.is_error is True
             unknown_env = McpResultEnvelope.model_validate_json(
@@ -107,10 +121,11 @@ async def test_mcp_stdio_handshake_status_and_write_approval_block(
     audit_path = tmp_path / "audit" / "audit.jsonl"
     check = verify_jsonl_chain(audit_path)
     assert check.ok is True
-    assert check.total_records >= 3
+    assert check.total_records >= 4
     raw_audit = audit_path.read_text(encoding="utf-8")
     assert "tap_stdio_test_01" not in raw_audit
-    assert "120" not in raw_audit or '"durationMs":120' in raw_audit
+    assert "tap_stdio_label_01" not in raw_audit
+    assert "never-log-target-label" not in raw_audit
 
 
 def test_mcp_gateway_pause_kill_switch_and_fail_closed_audit(tmp_path: Path) -> None:
@@ -139,3 +154,48 @@ def test_mcp_gateway_pause_kill_switch_and_fail_closed_audit(tmp_path: Path) -> 
     assert failed_write.outcome == "not_sent"
     assert failed_write.code == "AUDIT_WRITE_FAILED"
     assert "secret-should-not-log" not in json.dumps(failed_write.model_dump(mode="json"))
+
+
+def test_mcp_gateway_terminal_idempotency_returns_rejected(tmp_path: Path) -> None:
+    daemon = TanbungpodDaemon(DaemonConfig(data_dir=tmp_path))
+    gw = TanbungpodMcpGateway(daemon)
+
+    first = gw.call_tool(
+        "device.tap",
+        {"x": 10, "y": 20, "idempotency_key": "tap_terminal_0001"},
+    )
+    assert first.code == "PENDING_APPROVAL"
+    assert first.job_id is not None
+
+    # Cancel the pending job, then resubmit with same idempotency_key
+    daemon.jobs.cancel(first.job_id, tenant_id=gw.tenant_id, reason="cancelled by owner")
+    after_cancel = gw.call_tool(
+        "device.tap",
+        {"x": 10, "y": 20, "idempotency_key": "tap_terminal_0001"},
+    )
+    assert after_cancel.request_status == "rejected"
+    assert after_cancel.ok is False
+    assert after_cancel.code == "JOB_STATE_CONFLICT"
+    assert after_cancel.job_state == "CANCELLED"
+
+
+def test_mcp_gateway_corp_tenant_scopes_hide_and_block_restricted_tools(
+    tmp_path: Path,
+) -> None:
+    daemon = TanbungpodDaemon(DaemonConfig(data_dir=tmp_path))
+    corp_gw = TanbungpodMcpGateway(daemon, tenant_id="antigravity-cli-corp")
+
+    tool_names = {tool.name for tool in corp_gw.list_tools()}
+    assert "tanbungpod.status" in tool_names
+    assert "device.tap" not in tool_names
+    assert "audit.verify" not in tool_names
+
+    for restricted, args in (
+        ("device.tap", {"x": 1, "y": 2, "idempotency_key": "corp_tap_block_01"}),
+        ("audit.verify", {}),
+    ):
+        res = corp_gw.call_tool(restricted, args)
+        assert res.request_status == "rejected"
+        assert res.ok is False
+        assert res.code == "SCOPE_REQUIRED"
+

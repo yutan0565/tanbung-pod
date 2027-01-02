@@ -143,3 +143,52 @@ def test_audit_query_is_strictly_tenant_scoped_and_rotation_keeps_chain(
     )
     assert res2.ok is True
     assert res2.last_seq == 3
+
+
+def test_audit_rejects_forged_genesis_prev_hash(tmp_path: Path) -> None:
+    from tanbungpod.contracts import canonical_json, compute_audit_hash
+
+    jsonl = tmp_path / "forged.jsonl"
+    forged_prev = "f" * 64
+    body = {
+        "seq": 1,
+        "ts": "2027-01-02T00:00:00+00:00",
+        "tenantId": "antigravity-cli",
+        "sessionId": None,
+        "jobId": None,
+        "tool": "tanbungpod.status",
+        "argsHash": "a" * 64,
+        "approvalId": None,
+        "outcome": "read",
+        "durationMs": 1,
+        "screenRef": None,
+        "prevHash": forged_prev,
+    }
+    rec = {**body, "hash": compute_audit_hash(body, forged_prev)}
+    jsonl.write_text("\n" + canonical_json(rec) + "\n", encoding="utf-8")
+
+    with pytest.raises(AuditWriteError):
+        AuditLogger(jsonl, secret_salt=b"salt-forged")
+
+
+def test_audit_rebuilds_deleted_sqlite_index_from_jsonl(tmp_path: Path) -> None:
+    jsonl = tmp_path / "audit.jsonl"
+    index_db = tmp_path / "audit.index.db"
+    salt = b"salt-rebuild"
+
+    logger = AuditLogger(jsonl, secret_salt=salt, index_db_path=index_db)
+    r1 = logger.append(tenant_id="antigravity-cli", tool="tanbungpod.status", args={}, outcome="read")
+    r2 = logger.append(tenant_id="antigravity-cli", tool="lease.status", args={}, outcome="read")
+
+    # Remove SQLite index completely and re-initialize
+    for suffix in ("", "-wal", "-shm"):
+        candidate = Path(f"{index_db}{suffix}")
+        if candidate.exists():
+            candidate.unlink()
+
+    reloaded = AuditLogger(jsonl, secret_salt=salt, index_db_path=index_db)
+    assert reloaded.last_seq == 2
+    assert reloaded.last_hash == r2.hash
+    rows = reloaded.query(tenant_id="antigravity-cli")
+    assert [r.seq for r in rows] == [r2.seq, r1.seq]
+

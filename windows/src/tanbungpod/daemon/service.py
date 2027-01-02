@@ -11,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
 from tanbungpod import __version__
-from tanbungpod.audit import AuditLogger, verify_jsonl_chain
+from tanbungpod.audit import AuditLogger, hmac_args_hash, verify_jsonl_chain
 from tanbungpod.daemon.config import DaemonConfig
 from tanbungpod.devicemgr import AdbRunner, DeviceManager
 from tanbungpod.jobs import JobStore
@@ -47,6 +47,10 @@ class TanbungpodDaemon:
         self._server: ThreadingHTTPServer | None = None
         self._server_thread: threading.Thread | None = None
         self._started_at: datetime | None = None
+
+    def hash_args(self, args: Any) -> str:
+        """Return HMAC-SHA256 hex digest of canonical args using daemon secret salt."""
+        return hmac_args_hash(self._salt, args)
 
     @property
     def launch_token(self) -> str:

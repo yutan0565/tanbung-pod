@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 JobState = Literal[
     "QUEUED",
@@ -35,6 +36,18 @@ SCOPE_PATTERN = (
     r"^(read|job:write|device:lease|device:read|device:act|"
     r"web:read|web:act|audit:read|recipe:[a-z0-9][a-z0-9._-]*)$"
 )
+_SCOPE_RE = re.compile(SCOPE_PATTERN)
+
+
+def _validate_scopes(scopes: list[str] | None) -> list[str] | None:
+    if scopes is None:
+        return None
+    if len(set(scopes)) != len(scopes):
+        raise ValueError("scopes must not contain duplicates")
+    for scope in scopes:
+        if not _SCOPE_RE.match(scope):
+            raise ValueError(f"invalid scope '{scope}'")
+    return scopes
 
 
 class StrictModel(BaseModel):
@@ -143,6 +156,11 @@ class TenantRecord(StrictModel):
     createdAt: datetime
     revokedAt: datetime | None = None
 
+    @field_validator("scopes")
+    @classmethod
+    def _check_scopes(cls, value: list[str]) -> list[str]:
+        return _validate_scopes(value) or []
+
 
 class SessionRecord(StrictModel):
     id: str = Field(pattern=r"^ses_[a-z0-9]{8,32}$")
@@ -241,6 +259,11 @@ class ActionRule(StrictModel):
     maxPerHour: int | None = Field(default=None, ge=1, le=1000)
     requiresScopes: list[str] | None = None
 
+    @field_validator("requiresScopes")
+    @classmethod
+    def _check_requires_scopes(cls, value: list[str] | None) -> list[str] | None:
+        return _validate_scopes(value)
+
 
 class AppGuard(StrictModel):
     mode: AppGuardMode
@@ -269,6 +292,11 @@ class TenantPolicy(StrictModel):
     deniedServices: list[str] | None = None
     maxCallsPerHour: int | None = Field(default=None, ge=1, le=10000)
     note: str | None = Field(default=None, max_length=300)
+
+    @field_validator("scopes")
+    @classmethod
+    def _check_scopes(cls, value: list[str]) -> list[str]:
+        return _validate_scopes(value) or []
 
 
 class PolicyDefaults(StrictModel):

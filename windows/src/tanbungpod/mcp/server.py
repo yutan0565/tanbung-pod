@@ -15,7 +15,7 @@ from mcp.server import Server
 from mcp.server.stdio import stdio_server
 
 from tanbungpod import __version__
-from tanbungpod.audit import AuditWriteError, hmac_args_hash, verify_jsonl_chain
+from tanbungpod.audit import AuditWriteError, verify_jsonl_chain
 from tanbungpod.contracts import (
     McpResultEnvelope,
     McpToolSpec,
@@ -45,6 +45,7 @@ EXPOSED_WRITE_STUB_TOOLS: tuple[str, ...] = (
 )
 
 DEFAULT_APPROVAL_TTL_SECONDS = 300
+_CORP_TENANT_SCOPES: frozenset[str] = frozenset({"read", "web:read"})
 
 
 class TanbungpodMcpGateway:
@@ -75,6 +76,11 @@ class TanbungpodMcpGateway:
             for name, spec in self._tool_specs.items()
         }
 
+    def _allowed_for_tenant(self, spec: McpToolSpec) -> bool:
+        if self.tenant_id == "antigravity-cli-corp":
+            return set(spec.scopes).issubset(_CORP_TENANT_SCOPES)
+        return True
+
     def list_tools(self) -> list[types.Tool]:
         return [
             types.Tool(
@@ -84,6 +90,7 @@ class TanbungpodMcpGateway:
                 input_schema=spec.inputSchema,
             )
             for spec in self._tool_specs.values()
+            if self._allowed_for_tenant(spec)
         ]
 
     def get_input_schema(self, name: str) -> dict[str, Any] | None:
@@ -127,6 +134,23 @@ class TanbungpodMcpGateway:
                 job_retryable=False,
                 retry_policy="none",
                 data={"paused": True, "reason": pause["reason"]},
+            )
+
+        # Tenant scope enforcement (hidden tools are still enforced on direct calls)
+        if not self._allowed_for_tenant(spec):
+            self._safe_audit_read_or_denied(
+                tool=name, args=args, outcome="denied", started=started
+            )
+            return McpResultEnvelope(
+                request_status="rejected",
+                ok=False,
+                outcome=default_outcome,
+                code="SCOPE_REQUIRED",
+                hint="tenant lacks required scope for this tool",
+                request_retryable=False,
+                job_retryable=False,
+                retry_policy="none",
+                data={"tool": name, "required_scopes": spec.scopes},
             )
 
         # Validate input arguments against protocol/mcp/tools.v1.json inputSchema
@@ -333,7 +357,7 @@ class TanbungpodMcpGateway:
         idem_key = str(args["idempotency_key"])
         # Hash arguments with daemon secret salt (raw args are never stored)
         params_for_hash = {k: v for k, v in args.items() if k != "idempotency_key"}
-        args_hash = hmac_args_hash(self.daemon._salt, params_for_hash)  # noqa: SLF001
+        args_hash = self.daemon.hash_args(params_for_hash)
         now = datetime.now(timezone.utc)
         expires_at = now + timedelta(seconds=DEFAULT_APPROVAL_TTL_SECONDS)
 
@@ -359,6 +383,42 @@ class TanbungpodMcpGateway:
                 retry_policy="none",
                 data={"tool": name},
             )
+
+        if not created:
+            self.daemon.jobs.expire_waiting_jobs(now=now)
+            job = self.daemon.jobs.get(job.id, tenant_id=self.tenant_id)
+            if job.state in ("FAILED", "CANCELLED"):
+                return McpResultEnvelope(
+                    request_status="rejected",
+                    ok=False,
+                    outcome=job.outcome or "not_sent",
+                    code=job.error.code if job.error else "JOB_STATE_CONFLICT",
+                    job_id=job.id,
+                    job_state=job.state,
+                    approval_id=job.pendingApprovalId,
+                    hint=(
+                        "existing job for this idempotency_key is already terminal; "
+                        "use a new idempotency_key if a fresh request is intended"
+                    ),
+                    request_retryable=False,
+                    job_retryable=False,
+                    retry_policy="none",
+                    data={"tool": name},
+                )
+            if job.state == "COMPLETED":
+                return McpResultEnvelope(
+                    request_status="accepted",
+                    ok=True,
+                    outcome=job.outcome or "sent",
+                    code=None,
+                    job_id=job.id,
+                    job_state=job.state,
+                    approval_id=job.pendingApprovalId,
+                    request_retryable=False,
+                    job_retryable=False,
+                    retry_policy="none",
+                    data={"tool": name},
+                )
 
         approval_id = job.pendingApprovalId or f"apr_{secrets.token_hex(8)}"
 
@@ -407,6 +467,11 @@ class TanbungpodMcpGateway:
                 now=now,
             )
 
+        remaining = (
+            max(0, int((job.expiresAt.astimezone(timezone.utc) - now).total_seconds()))
+            if job.expiresAt is not None
+            else DEFAULT_APPROVAL_TTL_SECONDS
+        )
         return McpResultEnvelope(
             request_status="accepted",
             ok=True,
@@ -421,7 +486,7 @@ class TanbungpodMcpGateway:
             retry_policy="none",
             data={
                 "tool": name,
-                "expires_in_seconds": DEFAULT_APPROVAL_TTL_SECONDS,
+                "expires_in_seconds": remaining,
             },
         )
 

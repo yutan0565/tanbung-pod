@@ -121,20 +121,28 @@ class AuditLogger:
         if not self._jsonl_path.exists():
             return
         try:
+            verified_rows: list[tuple[Any, ...]] = []
             with self._jsonl_path.open("r", encoding="utf-8") as fh:
                 prev_hash = GENESIS_PREV_HASH
                 expected_seq = 1
                 last_seq = 0
                 last_hash = GENESIS_PREV_HASH
+                first_record = True
                 for line_no, raw in enumerate(fh, start=1):
                     line = raw.strip()
                     if not line:
                         continue
                     rec = json.loads(line)
-                    if line_no == 1 and isinstance(rec.get("seq"), int):
-                        expected_seq = rec["seq"]
-                        prev_hash = str(rec.get("prevHash", GENESIS_PREV_HASH))
-                    if rec.get("seq") != expected_seq or rec.get("prevHash") != prev_hash:
+                    rec_seq = rec.get("seq")
+                    if first_record:
+                        first_record = False
+                        if isinstance(rec_seq, int) and rec_seq == 1:
+                            expected_seq = 1
+                            prev_hash = GENESIS_PREV_HASH
+                        elif isinstance(rec_seq, int) and rec_seq > 1:
+                            expected_seq = rec_seq
+                            prev_hash = str(rec.get("prevHash", ""))
+                    if rec_seq != expected_seq or rec.get("prevHash") != prev_hash:
                         raise AuditWriteError(
                             f"AUDIT_WRITE_FAILED: broken chain at line {line_no}"
                         )
@@ -142,12 +150,41 @@ class AuditLogger:
                         raise AuditWriteError(
                             f"AUDIT_WRITE_FAILED: hash mismatch at seq {expected_seq}"
                         )
+                    verified_rows.append(
+                        (
+                            rec["seq"],
+                            rec["ts"],
+                            rec["tenantId"],
+                            rec.get("sessionId"),
+                            rec.get("jobId"),
+                            rec["tool"],
+                            rec["argsHash"],
+                            rec.get("approvalId"),
+                            rec["outcome"],
+                            rec.get("durationMs"),
+                            rec.get("screenRef"),
+                            rec["prevHash"],
+                            rec["hash"],
+                        )
+                    )
                     last_seq = expected_seq
                     last_hash = rec["hash"]
                     prev_hash = last_hash
                     expected_seq += 1
-                self._last_seq = last_seq
-                self._last_hash = last_hash
+            if verified_rows:
+                with self._connect_index() as conn:
+                    conn.executemany(
+                        """
+                        INSERT OR IGNORE INTO audit_records (
+                            seq, ts, tenant_id, session_id, job_id, tool,
+                            args_hash, approval_id, outcome, duration_ms,
+                            screen_ref, prev_hash, hash
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        verified_rows,
+                    )
+            self._last_seq = last_seq
+            self._last_hash = last_hash
         except AuditWriteError:
             raise
         except Exception as exc:
@@ -218,6 +255,11 @@ class AuditLogger:
                     f"AUDIT_WRITE_FAILED: JSONL append failed: {exc}"
                 ) from exc
 
+            # Advance in-memory tail immediately after durable JSONL append so a
+            # later index/anchor failure cannot cause duplicate seq on the next write.
+            self._last_seq = seq
+            self._last_hash = record_hash
+
             try:
                 with self._connect_index() as conn:
                     conn.execute(
@@ -250,8 +292,6 @@ class AuditLogger:
                     f"AUDIT_WRITE_FAILED: index/anchor update failed: {exc}"
                 ) from exc
 
-            self._last_seq = seq
-            self._last_hash = record_hash
             return validated
 
     def execute_write_guarded(

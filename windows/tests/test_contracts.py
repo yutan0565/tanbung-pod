@@ -202,3 +202,18 @@ def test_compute_audit_hash_matches_spec() -> None:
     fixture = load_json_schema("fixtures/audit_chain_2records.json")
     rec1 = fixture["records"][0]
     assert compute_audit_hash(rec1, GENESIS_PREV_HASH) == rec1["hash"]
+
+
+def test_policy_and_tenant_reject_unknown_or_duplicate_scopes() -> None:
+    policy_raw = load_yaml_document("policy/policy.example.yaml")
+
+    bad_scope = deepcopy(policy_raw)
+    bad_scope["tenants"]["antigravity-cli"]["scopes"].append("admin:all")
+    with pytest.raises(ValidationError):
+        PolicyDocument.model_validate(bad_scope)
+
+    dup_scope = deepcopy(policy_raw)
+    dup_scope["tenants"]["antigravity-cli"]["scopes"].append("read")
+    with pytest.raises(ValidationError):
+        PolicyDocument.model_validate(dup_scope)
+
